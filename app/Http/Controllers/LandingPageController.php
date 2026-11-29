@@ -952,6 +952,8 @@ class LandingPageController extends Controller
             'media' => $product->media->map(fn ($m) => [
                 'id' => $m->id,
                 'path' => $m->path,
+                // DISC-107: a video's thumbnail, shown instead of loading the video.
+                'poster' => $m->poster,
                 'type' => $m->type,
                 'is_primary' => $m->is_primary,
             ])->values(),

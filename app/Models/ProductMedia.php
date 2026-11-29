@@ -25,6 +25,7 @@ class ProductMedia extends Model
         'variant_id',
         'attribute_value_id',
         'path',
+        'poster',
         'type',
         'alt',
         'sort_order',
@@ -33,7 +34,7 @@ class ProductMedia extends Model
     ];
 
     /** IMG-F5: see ImageVariants. */
-    protected $appends = ['srcset'];
+    protected $appends = ['srcset', 'poster_srcset'];
 
     protected function casts(): array
     {
@@ -66,5 +67,11 @@ class ProductMedia extends Model
     protected function srcset(): Attribute
     {
         return Attribute::get(fn (): ?string => ($this->attributes['type'] ?? null) === 'image' ? app(ImageVariants::class)->srcset($this->attributes['path'] ?? null) : null);
+    }
+
+    /** DISC-107: the smaller WebP copies of a video's poster, if any. */
+    protected function posterSrcset(): Attribute
+    {
+        return Attribute::get(fn (): ?string => app(ImageVariants::class)->srcset($this->attributes['poster'] ?? null));
     }
 }

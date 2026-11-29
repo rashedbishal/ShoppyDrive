@@ -31,10 +31,13 @@ import { mediaFlagIndex, remapProductMedia } from '@/lib/product-media-form';
 import { maxLength, minValue, required, validate } from '@/lib/validate';
 import { buildMediaTagOptions } from '@/lib/variant-media-tags';
 import { computeMinVariantPrice } from '@/lib/variant-pricing';
+import { mediaSourceKey } from '@/lib/video-frame';
 
 type ProductMedia = {
     id: number;
     path: string;
+    /** DISC-107: a video's thumbnail, null when it has none. */
+    poster: string | null;
     type: 'image' | 'video';
     alt: string | null;
     is_primary: boolean;
@@ -211,6 +214,11 @@ export default function ProductEdit({
             mediaTagFor(m, product.variants, variantAttributes),
         ) as (string | null)[],
         media_alts: product.media.map((m) => m.alt ?? ''),
+        media_posters: product.media.map((m) => m.poster ?? null) as (
+            | File
+            | string
+            | null
+        )[],
         primary_image_index: mediaFlagIndex(product.media, 'is_primary'),
         hover_image_index: mediaFlagIndex(product.media, 'is_hover'),
         meta_title: product.meta_title ?? '',
@@ -861,6 +869,31 @@ export default function ProductEdit({
                                             };
                                         })
                                     }
+                                    posters={data.media_posters}
+                                    onPosterChange={(item, poster) =>
+                                        setData((prev) => {
+                                            // The form deep-copies File objects, so match by what the file is.
+                                            const index = prev.images.findIndex(
+                                                (image) =>
+                                                    mediaSourceKey(image) ===
+                                                    mediaSourceKey(item),
+                                            );
+
+                                            if (index === -1) {
+                                                return prev;
+                                            }
+
+                                            const next = [
+                                                ...prev.media_posters,
+                                            ];
+                                            next[index] = poster;
+
+                                            return {
+                                                ...prev,
+                                                media_posters: next,
+                                            };
+                                        })
+                                    }
                                 />
                                 {errors.images &&
                                     typeof errors.images === 'string' && (
@@ -872,7 +905,8 @@ export default function ProductEdit({
                                     .filter(
                                         (k) =>
                                             k.startsWith('images.') ||
-                                            k.startsWith('media_alts.'),
+                                            k.startsWith('media_alts.') ||
+                                            k.startsWith('media_posters.'),
                                     )
                                     .map((k) => (
                                         <p

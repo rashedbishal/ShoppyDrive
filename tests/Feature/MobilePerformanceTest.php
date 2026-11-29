@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Models\HeroSlide;
 use App\Models\HomepageSetting;
+use App\Models\LandingPage;
+use App\Models\Product;
 use App\Models\Setting;
 use App\Services\ImageOptimizer;
 use App\Support\LayoutCache;
@@ -206,4 +208,49 @@ test('a boot-loader logo without copies keeps its plain src', function () {
 
 test('brand logos carry an intrinsic size for their fixed box', function () {
     expect(mobilePerfSource('js/components/shared/BrandCard.tsx'))->toMatch('/width=\{112\}\s+height=\{112\}/');
+});
+
+// ── Product videos (DISC-107) ───────────────────────────────────────────────
+
+/** @return list<string> every <video .../> element in a page's source */
+function mobilePerfVideoElements(string $path): array
+{
+    preg_match_all('#<video\b.*?/>#s', mobilePerfSource($path), $matches);
+
+    return $matches[0];
+}
+
+test('product page videos show their thumbnail and download only when played; gallery thumbnails never load the video', function () {
+    $videos = mobilePerfVideoElements('js/pages/catalog/ProductDetail.tsx');
+
+    expect($videos)->toHaveCount(2);
+
+    foreach ($videos as $video) {
+        expect($video)->toContain('src={currentMedia.path}')
+            ->toContain('poster={')->toContain('preload="none"');
+    }
+});
+
+test('landing page product videos show their thumbnail and download only when played; gallery thumbnails never load the video', function () {
+    $galleryVideos = array_values(array_filter(
+        mobilePerfVideoElements('js/pages/landing/LandingPage.tsx'),
+        fn (string $video): bool => str_contains($video, 'orderedMedia') || str_contains($video, 'item.path'),
+    ));
+
+    expect($galleryVideos)->toHaveCount(1)
+        ->and($galleryVideos[0])->toContain('poster={')->toContain('preload="none"');
+});
+
+test('a landing page sends each video\'s thumbnail with the product media', function () {
+    createMotherAdmin();
+    $product = Product::factory()->create(['is_active' => true, 'published_at' => now()->subDay(), 'price' => 500, 'stock_quantity' => 10]);
+    $product->media()->create(['path' => '/storage/products/clip.mp4', 'poster' => '/storage/products/clip-still.webp', 'type' => 'video', 'is_primary' => false, 'sort_order' => 0]);
+    $page = LandingPage::create([
+        'title' => 'Promo', 'slug' => 'video-promo', 'product_id' => $product->id, 'is_active' => true,
+        'sections' => LandingPage::defaultSections(),
+    ]);
+
+    $this->get(route('lp.show', $page->slug))->assertOk()->assertInertia(fn ($inertia) => $inertia
+        ->where('product.media.0.type', 'video')
+        ->where('product.media.0.poster', '/storage/products/clip-still.webp'));
 });

@@ -7,6 +7,11 @@ type ProductMediaFormState = {
     media_tags: (string | null)[];
     /** DISC-98: alt text per item, by position like media_tags ('' = none). */
     media_alts: string[];
+    /**
+     * DISC-107: thumbnail per video, by position like media_tags: a new file,
+     * the stored URL (kept as it is), or null for none.
+     */
+    media_posters: (File | string | null)[];
     primary_image_index: number | null;
     hover_image_index: number | null;
 };
@@ -27,7 +32,7 @@ export function mediaFlagIndex<
 }
 
 /**
- * Carries each item's tag, alt text and default/hover selection over to a new image
+ * Carries each item's tag, alt text, video thumbnail and default/hover selection over to a new image
  * list. They're stored by position, so they follow the item itself when
  * others are added or removed. A removed default passes to the first image.
  */
@@ -58,6 +63,13 @@ export function remapProductMedia(
             return previousIndex === -1
                 ? ''
                 : (previous.media_alts[previousIndex] ?? '');
+        }),
+        media_posters: images.map((item) => {
+            const previousIndex = previous.images.indexOf(item);
+
+            return previousIndex === -1
+                ? null
+                : (previous.media_posters[previousIndex] ?? null);
         }),
         primary_image_index: images.length > 0 ? primary : null,
         hover_image_index: hover === -1 || hover === primary ? null : hover,

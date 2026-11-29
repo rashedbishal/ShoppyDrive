@@ -29,6 +29,7 @@ import { remapProductMedia } from '@/lib/product-media-form';
 import { maxLength, minValue, required, validate } from '@/lib/validate';
 import { buildMediaTagOptions } from '@/lib/variant-media-tags';
 import { computeMinVariantPrice } from '@/lib/variant-pricing';
+import { mediaSourceKey } from '@/lib/video-frame';
 
 type Props = {
     categories: { id: number; name: string }[];
@@ -133,6 +134,7 @@ export default function ProductCreate({
         images: [] as (File | string)[],
         media_tags: [] as (string | null)[],
         media_alts: [] as string[],
+        media_posters: [] as (File | string | null)[],
         primary_image_index: null as number | null,
         hover_image_index: null as number | null,
         meta_title: '',
@@ -795,6 +797,31 @@ export default function ProductCreate({
                                             };
                                         })
                                     }
+                                    posters={data.media_posters}
+                                    onPosterChange={(item, poster) =>
+                                        setData((prev) => {
+                                            // The form deep-copies File objects, so match by what the file is.
+                                            const index = prev.images.findIndex(
+                                                (image) =>
+                                                    mediaSourceKey(image) ===
+                                                    mediaSourceKey(item),
+                                            );
+
+                                            if (index === -1) {
+                                                return prev;
+                                            }
+
+                                            const next = [
+                                                ...prev.media_posters,
+                                            ];
+                                            next[index] = poster;
+
+                                            return {
+                                                ...prev,
+                                                media_posters: next,
+                                            };
+                                        })
+                                    }
                                 />
                                 {errors.images &&
                                     typeof errors.images === 'string' && (
@@ -806,7 +833,8 @@ export default function ProductCreate({
                                     .filter(
                                         (k) =>
                                             k.startsWith('images.') ||
-                                            k.startsWith('media_alts.'),
+                                            k.startsWith('media_alts.') ||
+                                            k.startsWith('media_posters.'),
                                     )
                                     .map((k) => (
                                         <p

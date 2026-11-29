@@ -353,7 +353,8 @@ test('the product gallery opens on its photo at once, at high priority, with laz
 
     expect($page)->toMatch('/<AnimatePresence\s+mode="wait"\s+initial=\{false\}\s*>/')
         ->toContain('fetchPriority="high"')
-        ->and(substr_count($page, 'IMAGE_SIZES.thumbnail'))->toBe(2);
+        // Gallery and lightbox thumbnails: a photo's and (DISC-107) a video's thumbnail image in each.
+        ->and(substr_count($page, 'IMAGE_SIZES.thumbnail'))->toBe(4);
 });
 
 test('a video hero slide shows its poster (IMG-F3)', function () {

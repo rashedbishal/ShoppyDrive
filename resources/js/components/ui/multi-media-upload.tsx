@@ -2,6 +2,7 @@ import { Film, ImagePlus, MousePointer2, Star, X } from 'lucide-react';
 import React, { useRef, useState, useEffect } from 'react';
 import { imageRecommendation, RECOMMENDED_VIDEO, VIDEO_HOW_TO } from '@/lib/upload-recommendations';
 import { cn } from '@/lib/utils';
+import { captureVideoFrame, isVideoItem, mediaSourceKey } from '@/lib/video-frame';
 
 // FSA-20: mirrors the backend limits in ProductRequest.php exactly (image
 // and video caps differ because they're the same mixed-type field with very
@@ -15,6 +16,9 @@ const MAX_NEW_UPLOADS = 10;
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 /** DISC-98: mirrors ProductRequest::MAX_ALT_LENGTH. */
 const MAX_ALT_LENGTH = 125;
+/** DISC-107: mirrors ProductRequest::POSTER_MIMES and its 5MB cap. */
+const ALLOWED_POSTER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_POSTER_BYTES = 5 * 1024 * 1024;
 
 interface MultiMediaUploadProps {
     value: (string | File)[];
@@ -34,6 +38,13 @@ interface MultiMediaUploadProps {
     /** DISC-98: when provided, renders an alt text input under each image. */
     alts?: (string | null)[];
     onAltChange?: (index: number, alt: string) => void;
+    /**
+     * DISC-107: when provided, each video gets a thumbnail: captured from the
+     * video automatically when it has none, or uploaded by the admin.
+     */
+    posters?: (File | string | null)[];
+    /** Keyed by the media item itself, so a capture finishing after a reorder lands on the right video. */
+    onPosterChange?: (item: string | File, poster: File | null) => void;
 }
 
 export function MultiMediaUpload({
@@ -50,11 +61,104 @@ export function MultiMediaUpload({
     onHoverChange,
     alts,
     onAltChange,
+    posters,
+    onPosterChange,
 }: MultiMediaUploadProps): React.JSX.Element {
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const posterInputRef = useRef<HTMLInputElement>(null);
+    const posterTarget = useRef<string | File | null>(null);
     const [previews, setPreviews] = useState<{ id: string; url: string; item: string | File; type: 'image' | 'video' }[]>([]);
+    const [posterUrls, setPosterUrls] = useState<(string | null)[]>([]);
+    /** Keyed by mediaSourceKey(): the form deep-copies File objects on every setData(key, value). */
+    const [capturing, setCapturing] = useState<ReadonlySet<string>>(new Set());
+    /** Videos being captured, or whose capture failed (never retried in a loop). */
+    const posterAttempts = useRef(new Set<string>());
+    const onPosterChangeRef = useRef(onPosterChange);
     const [clientError, setClientError] = useState<string | null>(null);
     const displayedError = clientError ?? error;
+
+    useEffect(() => {
+        onPosterChangeRef.current = onPosterChange;
+    });
+
+    // DISC-107: a video without a thumbnail gets one from its own frame. A
+    // removed thumbnail is captured again, so every video keeps one.
+    useEffect(() => {
+        if (!posters || !onPosterChangeRef.current) {
+            return;
+        }
+
+        value.forEach((item, index) => {
+            const key = mediaSourceKey(item);
+
+            if (!isVideoItem(item) || posters[index] || posterAttempts.current.has(key)) {
+                return;
+            }
+
+            posterAttempts.current.add(key);
+            setCapturing((current) => new Set(current).add(key));
+
+            void captureVideoFrame(item).then((file) => {
+                setCapturing((current) => {
+                    const next = new Set(current);
+                    next.delete(key);
+
+                    return next;
+                });
+
+                if (file) {
+                    posterAttempts.current.delete(key);
+                    onPosterChangeRef.current?.(item, file);
+                }
+            });
+        });
+    }, [value, posters]);
+
+    useEffect(() => {
+        const urls = (posters ?? []).map((poster) =>
+            poster instanceof File ? URL.createObjectURL(poster) : (poster || null),
+        );
+
+        setPosterUrls(urls);
+
+        return () => {
+            (posters ?? []).forEach((poster, index) => {
+                if (poster instanceof File && urls[index]) {
+                    URL.revokeObjectURL(urls[index]);
+                }
+            });
+        };
+    }, [posters]);
+
+    const choosePoster = (item: string | File) => {
+        posterTarget.current = item;
+        posterInputRef.current?.click();
+    };
+
+    const handlePosterFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        setClientError(null);
+        const file = e.target.files?.[0];
+        const item = posterTarget.current;
+        e.target.value = '';
+
+        if (!file || item === null) {
+            return;
+        }
+
+        if (!ALLOWED_POSTER_TYPES.includes(file.type)) {
+            setClientError(`"${file.name}" isn't a JPEG, PNG or WebP image.`);
+
+            return;
+        }
+
+        if (file.size > MAX_POSTER_BYTES) {
+            setClientError(`"${file.name}" is larger than 5MB. Please choose a smaller thumbnail.`);
+
+            return;
+        }
+
+        onPosterChange?.(item, file);
+    };
 
     useEffect(() => {
         const nextPreviews = value.map((item, index) => {
@@ -154,6 +258,7 @@ export function MultiMediaUpload({
                         {preview.type === 'video' ? (
                             <video
                                 src={preview.url}
+                                poster={posterUrls[index] ?? undefined}
                                 className="h-full w-full object-cover"
                                 muted
                                 onMouseOver={(e) => (e.target as HTMLVideoElement).play()}
@@ -250,6 +355,35 @@ export function MultiMediaUpload({
                             ))}
                         </select>
                     )}
+                    {onPosterChange && preview.type === 'video' && (
+                        <div className="grid gap-1">
+                            <p className="text-center text-[10px] text-slate-600">
+                                {capturing.has(mediaSourceKey(preview.item))
+                                    ? 'Making thumbnail…'
+                                    : posters?.[index]
+                                      ? 'Thumbnail set'
+                                      : 'No thumbnail'}
+                            </p>
+                            <button
+                                type="button"
+                                title="Upload your own still image for this video (JPG, PNG or WebP, 5MB at most)"
+                                onClick={() => choosePoster(preview.item)}
+                                className="flex w-full items-center justify-center gap-1 rounded-lg border border-slate-200 px-1 py-1 text-[10px] font-semibold text-slate-600 transition-colors hover:border-slate-300"
+                            >
+                                {posters?.[index] ? 'Replace thumbnail' : 'Upload thumbnail'}
+                            </button>
+                            {posters?.[index] && (
+                                <button
+                                    type="button"
+                                    title="Remove this thumbnail; a frame from the video is used instead"
+                                    onClick={() => onPosterChange(preview.item, null)}
+                                    className="flex w-full items-center justify-center gap-1 rounded-lg border border-slate-200 px-1 py-1 text-[10px] font-semibold text-slate-600 transition-colors hover:border-red-300 hover:text-red-600"
+                                >
+                                    Remove
+                                </button>
+                            )}
+                        </div>
+                    )}
                     {onAltChange &&
                         preview.type === 'image' &&
                         preview.url !== '/placeholder.svg' && (
@@ -310,6 +444,15 @@ export function MultiMediaUpload({
                 </p>
             )}
 
+            {onPosterChange && previews.some((preview) => preview.type === 'video') && (
+                <p className="mt-2 text-xs text-slate-600">
+                    Each video shows a thumbnail until a shopper plays it, so
+                    the video itself only downloads when wanted. A frame from 1
+                    second into the video is used automatically; upload your
+                    own still (same shape as the video) to replace it.
+                </p>
+            )}
+
             <input
                 type="file"
                 ref={fileInputRef}
@@ -318,6 +461,16 @@ export function MultiMediaUpload({
                 multiple
                 onChange={handleFileChange}
             />
+
+            {onPosterChange && (
+                <input
+                    type="file"
+                    ref={posterInputRef}
+                    className="hidden"
+                    accept={ALLOWED_POSTER_TYPES.join(',')}
+                    onChange={handlePosterFileChange}
+                />
+            )}
 
             {displayedError && <p className="mt-2 text-xs text-red-500">{displayedError}</p>}
         </div>

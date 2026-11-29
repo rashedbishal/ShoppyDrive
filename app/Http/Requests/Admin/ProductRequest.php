@@ -42,6 +42,9 @@ class ProductRequest extends FormRequest
     /** DISC-98: longest image alt text, a common screen-reader-friendly limit (column is VARCHAR(255)). */
     private const MAX_ALT_LENGTH = 125;
 
+    /** DISC-107: video thumbnails are still images (no GIF), like hero slide posters. */
+    private const array POSTER_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
+
     /** Attributes one product can build variants from (each multiplies the combinations). */
     private const MAX_VARIANT_ATTRIBUTES = 5;
 
@@ -183,6 +186,33 @@ class ProductRequest extends FormRequest
             // full, so it stays short.
             'media_alts' => ['nullable', 'array'],
             'media_alts.*' => ['nullable', 'string', 'max:'.self::MAX_ALT_LENGTH],
+            // DISC-107: per-video thumbnail, by position like media_tags: a new
+            // still (uploaded, or captured from the video by the admin's
+            // browser), any string to keep the one the video already has, or
+            // empty for none. A string is only a "keep" signal; the stored
+            // path is looked up by the video's own path, never taken from it.
+            'media_posters' => ['nullable', 'array'],
+            'media_posters.*' => ['nullable', function ($attribute, $value, $fail) {
+                if (is_string($value)) {
+                    return;
+                }
+
+                if (! $value instanceof UploadedFile) {
+                    $fail('The video thumbnail must be an image.');
+
+                    return;
+                }
+
+                if (! in_array((string) $value->getMimeType(), self::POSTER_MIMES, true)) {
+                    $fail('The video thumbnail must be a JPEG, PNG or WebP image.');
+
+                    return;
+                }
+
+                if ($value->getSize() > self::MAX_IMAGE_BYTES) {
+                    $fail('Video thumbnails must be 5MB or smaller.');
+                }
+            }],
             'primary_image_index' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_INTEGER],
             'hover_image_index' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_INTEGER],
             'meta_title' => ['nullable', 'string', 'max:70'],

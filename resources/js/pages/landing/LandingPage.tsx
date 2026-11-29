@@ -43,6 +43,8 @@ import type { SharedPageProps } from '@/types';
 type ProductMedia = {
     id: number;
     path: string;
+    /** DISC-107: a video's thumbnail, null when it has none. */
+    poster: string | null;
     type: 'image' | 'video';
     is_primary: boolean;
 };
@@ -2014,6 +2016,12 @@ export default function LandingPageShow({
                                                             activeMediaIdx
                                                         ].path
                                                     }
+                                                    poster={
+                                                        orderedMedia[
+                                                            activeMediaIdx
+                                                        ].poster ?? undefined
+                                                    }
+                                                    preload="none"
                                                     controls
                                                     className="aspect-square w-full rounded-2xl bg-slate-900 object-contain"
                                                 />
@@ -2062,13 +2070,20 @@ export default function LandingPageShow({
                                                         {item.type ===
                                                         'video' ? (
                                                             <>
-                                                                <video
-                                                                    src={
-                                                                        item.path
-                                                                    }
-                                                                    className="size-full object-cover"
-                                                                    muted
-                                                                />
+                                                                {/* DISC-107: the video's thumbnail, never the video itself (which would download in full). */}
+                                                                {item.poster ? (
+                                                                    <img
+                                                                        src={
+                                                                            item.poster
+                                                                        }
+                                                                        alt=""
+                                                                        loading="lazy"
+                                                                        decoding="async"
+                                                                        className="size-full object-cover"
+                                                                    />
+                                                                ) : (
+                                                                    <div className="size-full bg-slate-900" />
+                                                                )}
                                                                 <div className="absolute inset-0 flex items-center justify-center bg-black/35">
                                                                     <Play className="size-5 fill-white text-white" />
                                                                 </div>

@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useRowKeys } from '@/hooks/use-row-keys';
 import { HERO_VIDEO_MAX_MB, VIDEO_HOW_TO } from '@/lib/upload-recommendations';
 import { maxLength, required, validate } from '@/lib/validate';
+import { useAutoVideoPoster } from '@/lib/video-frame';
 import type { HeroSlide } from '@/types';
 
 type Props = {
@@ -36,6 +37,13 @@ export default function HeroSlideEdit({ slide }: Props) {
             sort_order: String(slide.sort_order),
             stats: slide.stats ?? ([] as { label: string; value: string }[]),
         });
+
+    // DISC-107: a video slide without a poster gets one from its own frame.
+    const capturingPoster = useAutoVideoPoster(
+        data.image,
+        data.poster,
+        (file) => setData('poster', file),
+    );
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -226,9 +234,18 @@ export default function HeroSlideEdit({ slide }: Props) {
                                             A still from the video, shown
                                             straight away while the video loads,
                                             so phones see the slide sooner. Only
-                                            used when the slide is a video;
-                                            optional.
+                                            used when the slide is a video. Made
+                                            automatically from the frame 1
+                                            second into the video when none is
+                                            uploaded; upload your own to replace
+                                            it.
                                         </p>
+                                        {capturingPoster && (
+                                            <p className="text-xs text-slate-600">
+                                                Making the poster from the
+                                                video…
+                                            </p>
+                                        )}
                                         <ImageUpload
                                             value={data.poster}
                                             onChange={(file) => {

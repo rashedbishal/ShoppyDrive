@@ -155,10 +155,11 @@ class ProductController extends Controller
         $images = $data['images'] ?? [];
         $mediaTags = $data['media_tags'] ?? [];
         $mediaAlts = $data['media_alts'] ?? null;
+        $mediaPosters = $data['media_posters'] ?? null;
         $variants = $data['variants'] ?? [];
         $primaryIndex = isset($data['primary_image_index']) ? (int) $data['primary_image_index'] : null;
         $hoverIndex = isset($data['hover_image_index']) ? (int) $data['hover_image_index'] : null;
-        unset($data['images'], $data['media_tags'], $data['media_alts'], $data['variants'], $data['primary_image_index'], $data['hover_image_index']);
+        unset($data['images'], $data['media_tags'], $data['media_alts'], $data['media_posters'], $data['variants'], $data['primary_image_index'], $data['hover_image_index']);
 
         $data['slug'] = Str::slug($data['slug'] ?? $data['name']);
         $data['is_active'] = $data['is_active'] ?? false;
@@ -184,7 +185,7 @@ class ProductController extends Controller
                 $this->recordStockChanges($stock, $admin, $product, $nothingYet, $this->stockSnapshot($product), $passwordVerified, $stockReason, StockAdjustmentService::SOURCE_PRODUCT_CREATE);
 
                 $this->syncMedia($product, $media, $mediaTags, $variantsByKey, $primaryIndex, $hoverIndex, $mediaAlts);
-            });
+            }, posters: $mediaPosters);
         } catch (StockAdjustmentException $e) {
             return back()->withErrors(['stock_password' => $e->getMessage()]);
         } catch (UniqueConstraintViolationException $e) {
@@ -234,11 +235,12 @@ class ProductController extends Controller
         $images = $data['images'] ?? null;
         $mediaTags = $data['media_tags'] ?? [];
         $mediaAlts = $data['media_alts'] ?? null;
+        $mediaPosters = $data['media_posters'] ?? null;
         $variants = $data['variants'] ?? [];
         $stockToken = $data['stock_token'];
         $primaryIndex = isset($data['primary_image_index']) ? (int) $data['primary_image_index'] : null;
         $hoverIndex = isset($data['hover_image_index']) ? (int) $data['hover_image_index'] : null;
-        unset($data['images'], $data['media_tags'], $data['media_alts'], $data['variants'], $data['stock_token'], $data['primary_image_index'], $data['hover_image_index']);
+        unset($data['images'], $data['media_tags'], $data['media_alts'], $data['media_posters'], $data['variants'], $data['stock_token'], $data['primary_image_index'], $data['hover_image_index']);
 
         if (isset($data['slug'])) {
             $data['slug'] = Str::slug($data['slug']);
@@ -278,7 +280,7 @@ class ProductController extends Controller
                 if ($media !== null) {
                     $this->syncMedia($product, $media, $mediaTags, $variantsByKey, $primaryIndex, $hoverIndex, $mediaAlts);
                 }
-            }, $existingMediaTypes);
+            }, $existingMediaTypes, $mediaPosters);
         } catch (StaleProductStockException $e) {
             Inertia::flash('toast', ['type' => 'error', 'message' => $e->getMessage()]);
 
@@ -514,13 +516,14 @@ class ProductController extends Controller
      * @param  array<int, string|UploadedFile|null>|null  $images
      * @param  Closure(array<int, array{path: string|null, type: string}>|null): void  $save
      * @param  array<string, string>  $existingMediaTypes  Current product_media type keyed by path — see storeUploads().
+     * @param  array<int, string|UploadedFile|null>|null  $posters  DISC-107: per-video thumbnails, by position — see storeUploads().
      */
-    private function saveAtomically(?array $images, Closure $save, array $existingMediaTypes = []): void
+    private function saveAtomically(?array $images, Closure $save, array $existingMediaTypes = [], ?array $posters = null): void
     {
         $storedFiles = [];
 
         try {
-            $media = $images === null ? null : $this->storeUploads($images, $storedFiles, $existingMediaTypes);
+            $media = $images === null ? null : $this->storeUploads($images, $storedFiles, $existingMediaTypes, $posters);
 
             DB::transaction(fn () => $save($media));
         } catch (Throwable $e) {
@@ -544,23 +547,61 @@ class ProductController extends Controller
      *                                                     'image' (MEDIA-VIDEO-TYPE-001). Fresh uploads never
      *                                                     consult this; their type is always detected from the
      *                                                     file's own MIME type below.
-     * @return array<int, array{path: string|null, type: string}>
+     * @param  array<int, string|UploadedFile|null>|null  $posters  DISC-107: per-video thumbnails, by position: a new
+     *                                                              file is stored (optimised, with its smaller copies), a
+     *                                                              non-empty string keeps the video's current one, anything
+     *                                                              else means none. null (a form that sends no thumbnails)
+     *                                                              keeps every video's current one. Ignored for images.
+     * @return array<int, array{path: string|null, type: string, poster: string|null, keep_poster: bool}>
      */
-    private function storeUploads(array $images, array &$storedFiles, array $existingMediaTypes = []): array
+    private function storeUploads(array $images, array &$storedFiles, array $existingMediaTypes = [], ?array $posters = null): array
     {
-        return array_map(function (string|UploadedFile|null $fileOrUrl) use (&$storedFiles, $existingMediaTypes): array {
+        $media = [];
+
+        foreach ($images as $i => $fileOrUrl) {
             if (! $fileOrUrl instanceof UploadedFile) {
                 $type = $fileOrUrl !== null ? ($existingMediaTypes[$fileOrUrl] ?? 'image') : 'image';
-
-                return ['path' => $fileOrUrl, 'type' => $type];
+                $path = $fileOrUrl;
+            } else {
+                $type = str_starts_with((string) $fileOrUrl->getMimeType(), 'video/') ? 'video' : 'image';
+                $storedPath = app(ImageOptimizer::class)->store($fileOrUrl, 'products');
+                $storedFiles[] = $storedPath;
+                $path = '/storage/'.$storedPath;
             }
 
-            $type = str_starts_with((string) $fileOrUrl->getMimeType(), 'video/') ? 'video' : 'image';
-            $storedPath = app(ImageOptimizer::class)->store($fileOrUrl, 'products');
+            $media[$i] = ['path' => $path, 'type' => $type, ...$this->storePoster($type, $posters, $i, $storedFiles)];
+        }
+
+        return $media;
+    }
+
+    /**
+     * DISC-107: see storeUploads().
+     *
+     * @param  array<int, string|UploadedFile|null>|null  $posters
+     * @param  array<int, string>  $storedFiles
+     * @return array{poster: string|null, keep_poster: bool}
+     */
+    private function storePoster(string $type, ?array $posters, int|string $index, array &$storedFiles): array
+    {
+        if ($type !== 'video') {
+            return ['poster' => null, 'keep_poster' => false];
+        }
+
+        if ($posters === null) {
+            return ['poster' => null, 'keep_poster' => true];
+        }
+
+        $poster = $posters[$index] ?? null;
+
+        if ($poster instanceof UploadedFile) {
+            $storedPath = app(ImageOptimizer::class)->store($poster, 'products');
             $storedFiles[] = $storedPath;
 
-            return ['path' => '/storage/'.$storedPath, 'type' => $type];
-        }, $images);
+            return ['poster' => '/storage/'.$storedPath, 'keep_poster' => false];
+        }
+
+        return ['poster' => null, 'keep_poster' => is_string($poster) && $poster !== ''];
     }
 
     /**
@@ -806,7 +847,11 @@ class ProductController extends Controller
      * resubmits the same media leaves it alone, even though the rows are
      * recreated.
      *
-     * @param  array<int, array{path: string|null, type: string}>  $media
+     * DISC-107: a video's thumbnail is the new one stored for it, or the one
+     * it already had (matched by the video's path) when the form asked to
+     * keep it; a dropped thumbnail leaves the disk like a dropped photo.
+     *
+     * @param  array<int, array{path: string|null, type: string, poster: string|null, keep_poster: bool}>  $media
      * @param  array<int, string|null>  $mediaTags
      * @param  array<string, ProductVariant>  $variantsByKey
      * @param  array<int, string|null>|null  $mediaAlts  null when the form sent no alt text at all
@@ -815,14 +860,20 @@ class ProductController extends Controller
     {
         $existing = $product->media()->orderBy('sort_order')->orderBy('id')->get();
         $altByPath = $existing->pluck('alt', 'path')->all();
+        $posterByPath = $existing->where('type', 'video')->pluck('poster', 'path')->all();
+
+        $media = array_map(fn (array $item): array => [
+            ...$item,
+            'poster' => $item['poster'] ?? ($item['keep_poster'] && $item['path'] !== null ? ($posterByPath[$item['path']] ?? null) : null),
+        ], $media);
 
         // Files this save drops (replaced or removed) leave the disk once it
         // commits — unless an old order, a checkout in progress or another
         // product still shows them (UnusedUploadRemover). A save that rolls
         // back deletes nothing.
         $droppedPaths = array_diff(
-            $existing->pluck('path')->all(),
-            array_filter(array_column($media, 'path')),
+            array_filter([...$existing->pluck('path')->all(), ...$existing->pluck('poster')->all()]),
+            array_filter([...array_column($media, 'path'), ...array_column($media, 'poster')]),
         );
         app(UnusedUploadRemover::class)->removeIfUnused(...array_values($droppedPaths));
 
@@ -861,6 +912,7 @@ class ProductController extends Controller
                 'product_id' => $product->id,
                 ...$this->resolveMediaTag($mediaTags[$i] ?? null, $variantsByKey),
                 'path' => $item['path'],
+                'poster' => $item['poster'],
                 'type' => $item['type'],
                 'alt' => $item['type'] === 'image' && $item['path'] !== self::PLACEHOLDER_IMAGE ? $alt : null,
                 'is_primary' => $i === $primaryIndex,
@@ -885,6 +937,7 @@ class ProductController extends Controller
     {
         $signature = fn (array $media): array => array_map(fn (ProductMedia $item): array => [
             'path' => $item->path,
+            'poster' => $item->poster,
             'type' => $item->type,
             'alt' => $item->alt,
             'is_primary' => (bool) $item->is_primary,

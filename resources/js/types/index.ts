@@ -185,6 +185,10 @@ export interface ProductMedia extends Timestamped {
     type: 'image' | 'video';
     /** IMG-F5: smaller WebP copies ("url 400w, ..."), null when there are none. */
     srcset?: string | null;
+    /** DISC-107: a video's thumbnail (still image), null when it has none. */
+    poster?: string | null;
+    /** DISC-107: smaller WebP copies of the thumbnail, null when there are none. */
+    poster_srcset?: string | null;
     alt?: string | null;
     sort_order: number;
     is_primary: boolean;

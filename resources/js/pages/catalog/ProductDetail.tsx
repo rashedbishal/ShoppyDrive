@@ -797,11 +797,28 @@ export default function ProductDetail({
                                             }`}
                                         >
                                             {item.type === 'video' ? (
+                                                // DISC-107: the video's thumbnail, never the video itself (which would download in full).
                                                 <div className="relative flex h-full w-full items-center justify-center bg-slate-900">
-                                                    <video
-                                                        src={item.path}
-                                                        className="h-full w-full object-cover opacity-50"
-                                                    />
+                                                    {item.poster && (
+                                                        <img
+                                                            src={item.poster}
+                                                            srcSet={
+                                                                item.poster_srcset ??
+                                                                undefined
+                                                            }
+                                                            sizes={
+                                                                item.poster_srcset
+                                                                    ? IMAGE_SIZES.thumbnail
+                                                                    : undefined
+                                                            }
+                                                            width={96}
+                                                            height={96}
+                                                            alt=""
+                                                            loading="lazy"
+                                                            decoding="async"
+                                                            className="h-full w-full object-cover opacity-50"
+                                                        />
+                                                    )}
                                                     <Film className="absolute z-10 size-6 text-white" />
                                                 </div>
                                             ) : (
@@ -847,6 +864,11 @@ export default function ProductDetail({
                                                 'video' ? (
                                                     <video
                                                         src={currentMedia.path}
+                                                        poster={
+                                                            currentMedia.poster ??
+                                                            undefined
+                                                        }
+                                                        preload="none"
                                                         className="h-full w-full object-cover"
                                                         controls
                                                         autoPlay
@@ -1778,6 +1800,8 @@ export default function ProductDetail({
                             {currentMedia?.type === 'video' ? (
                                 <video
                                     src={currentMedia.path}
+                                    poster={currentMedia.poster ?? undefined}
+                                    preload="none"
                                     className="max-h-[80vh] max-w-full object-contain"
                                     controls
                                     autoPlay
@@ -1832,10 +1856,26 @@ export default function ProductDetail({
                                 >
                                     {item.type === 'video' ? (
                                         <div className="flex h-full w-full items-center justify-center bg-slate-900">
-                                            <video
-                                                src={item.path}
-                                                className="h-full w-full object-cover opacity-50"
-                                            />
+                                            {item.poster && (
+                                                <img
+                                                    src={item.poster}
+                                                    srcSet={
+                                                        item.poster_srcset ??
+                                                        undefined
+                                                    }
+                                                    sizes={
+                                                        item.poster_srcset
+                                                            ? IMAGE_SIZES.thumbnail
+                                                            : undefined
+                                                    }
+                                                    width={96}
+                                                    height={96}
+                                                    alt=""
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    className="h-full w-full object-cover opacity-50"
+                                                />
+                                            )}
                                             <Film
                                                 size={16}
                                                 className="absolute z-10 text-white"
