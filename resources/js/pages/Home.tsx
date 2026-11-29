@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
     Fragment,
+    lazy,
     Suspense,
     useEffect,
     useMemo,
@@ -28,7 +29,6 @@ import {
 import { AutoSlider } from '@/components/shared/AutoSlider';
 import { BrandCard } from '@/components/shared/BrandCard';
 import type { BrandCardData } from '@/components/shared/BrandCard';
-import { BundleCard } from '@/components/shared/BundleCard';
 import type { ProductBundle } from '@/components/shared/BundleCard';
 import { LazyCategoryIcon } from '@/components/shared/LazyCategoryIcon';
 import {
@@ -49,7 +49,9 @@ import {
 } from '@/lib/constants';
 import { LazyNewsletterThankYouModal, useHasOpened } from '@/lib/deferred-ui';
 import { DEFAULT_BANNER_GRADIENT, isCssGradient } from '@/lib/gradient';
+import { prefersLightHeroMedia, showsPosterOnly } from '@/lib/hero-media';
 import { IMAGE_SIZES } from '@/lib/image-sizes';
+import { isMousePointer } from '@/lib/mouse-hover';
 import { isVideoUrl, cn, getSoldPercent } from '@/lib/utils';
 import categoryRoutes from '@/routes/category';
 import type {
@@ -89,6 +91,8 @@ type HeroSlide = {
     imageSrcset: string | null;
     /** IMG-F3: still shown while a video slide loads, if any. */
     poster: string | null;
+    /** PERF-HERO: the poster's smaller copies, the same srcset the server preloads. */
+    posterSrcset: string | null;
     stats: HeroStat[];
 };
 
@@ -98,6 +102,15 @@ type FlashSaleItem = {
 };
 
 const DEFAULT_HERO_AUTOPLAY_SECONDS = 6;
+
+// PERF-JS: bundle deals render only when bundles exist and sit below the
+// fold, so their card code is fetched with that section, not before the
+// first paint.
+const LazyBundleCard = lazy(() =>
+    import('@/components/shared/BundleCard').then((module) => ({
+        default: module.BundleCard,
+    })),
+);
 
 type HomePageProps = SharedPageProps & {
     // HomeController always includes these (see app/Http/Controllers/HomeController.php) —
@@ -195,33 +208,94 @@ function HeroSlider({
         0, 1,
     ]);
     const [isPaused, setIsPaused] = useState(false);
+    // PERF-HERO: light media on small screens / Save-Data / slow connections
+    // (see lib/hero-media.ts), decided once on mount.
+    const [lightMedia] = useState(prefersLightHeroMedia);
+    // PERF-HERO: autoplay only while the hero is on screen.
+    const [isInView, setIsInView] = useState(true);
+    const sectionRef = useRef<HTMLElement>(null);
+    // PERF-HERO: the first slide's text paints with the page instead of
+    // fading in, so the hero shows at once; later slides keep the animation.
+    const [hasChangedSlide, setHasChangedSlide] = useState(false);
+
+    // In light mode, autoplay may only rotate through slides that need no
+    // video download (images, or videos with a poster); otherwise the
+    // shopper moves between slides by swiping or with the dots.
+    const autoplayAllowed =
+        !lightMedia ||
+        slides.every(
+            (slide) =>
+                !isVideoUrl(slide.image) || showsPosterOnly(slide, true, true),
+        );
+
+    const changeSlide = (
+        next:
+            | [number, number]
+            | ((current: [number, number]) => [number, number]),
+    ): void => {
+        setHasChangedSlide(true);
+        setSlide(next);
+    };
 
     const goToIndex = (index: number, dir: number): void => {
-        setSlide([index, dir]);
+        changeSlide([index, dir]);
     };
 
     const goToPrevious = (): void => {
-        setSlide(([current]) => [
+        changeSlide(([current]) => [
             current === 0 ? slides.length - 1 : current - 1,
             -1,
         ]);
     };
 
     const goToNext = (): void => {
-        setSlide(([current]) => [(current + 1) % slides.length, 1]);
+        changeSlide(([current]) => [(current + 1) % slides.length, 1]);
     };
 
     useEffect(() => {
-        if (prefersReducedMotion || slides.length <= 1 || isPaused) {
+        const section = sectionRef.current;
+
+        if (!section || typeof IntersectionObserver === 'undefined') {
+            return undefined;
+        }
+
+        const observer = new IntersectionObserver(([entry]) =>
+            setIsInView(entry.isIntersecting),
+        );
+        observer.observe(section);
+
+        return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+        if (
+            prefersReducedMotion ||
+            slides.length <= 1 ||
+            isPaused ||
+            !isInView ||
+            !autoplayAllowed
+        ) {
             return undefined;
         }
 
         const intervalId = window.setInterval(() => {
+            if (document.hidden) {
+                return;
+            }
+
+            setHasChangedSlide(true);
             setSlide(([current]) => [(current + 1) % slides.length, 1]);
         }, autoplaySeconds * 1000);
 
         return () => window.clearInterval(intervalId);
-    }, [isPaused, prefersReducedMotion, slides.length, autoplaySeconds]);
+    }, [
+        isPaused,
+        isInView,
+        autoplayAllowed,
+        prefersReducedMotion,
+        slides.length,
+        autoplaySeconds,
+    ]);
 
     const SWIPE_DISTANCE_THRESHOLD = 60;
     const SWIPE_VELOCITY_THRESHOLD = 400;
@@ -262,12 +336,26 @@ function HeroSlider({
     };
 
     const activeSlide = slides[activeIndex];
+    const activeIsVideo = isVideoUrl(activeSlide.image);
+    const textInitial = hasChangedSlide ? 'hidden' : false;
 
     return (
         <section
+            ref={sectionRef}
             className="group selection-light relative rounded-[1.25rem] bg-[var(--color-secondary)] text-white shadow-[var(--shadow-modal)] [clip-path:inset(0_round_1.25rem)]"
-            onMouseEnter={() => setIsPaused(true)}
-            onMouseLeave={() => setIsPaused(false)}
+            // Hover pauses autoplay for a real mouse only: a tap fires an
+            // emulated mouseenter on touch screens, which used to stop autoplay
+            // for the rest of the visit (DISC-100 pattern).
+            onPointerEnter={(event) => {
+                if (isMousePointer(event)) {
+                    setIsPaused(true);
+                }
+            }}
+            onPointerLeave={(event) => {
+                if (isMousePointer(event)) {
+                    setIsPaused(false);
+                }
+            }}
             aria-label="Homepage hero banner"
         >
             {/* The viewport-height sizes keep the hero filling the screen, but the rem
@@ -304,7 +392,34 @@ function HeroSlider({
                         onDragStart={handleDragStart}
                         onDragEnd={handleDragEnd}
                     >
-                        {isVideoUrl(activeSlide.image) ? (
+                        {showsPosterOnly(
+                            activeSlide,
+                            activeIsVideo,
+                            lightMedia,
+                        ) ? (
+                            // PERF-HERO: light mode shows the video's poster as a
+                            // still (the server preloads it for the first slide).
+                            <img
+                                src={activeSlide.poster ?? undefined}
+                                // Same srcset and sizes as the server's preload
+                                // (HomeController, PreloadImage::HERO_SIZES), so
+                                // the preloaded copy is the one shown.
+                                srcSet={activeSlide.posterSrcset ?? undefined}
+                                sizes={
+                                    activeSlide.posterSrcset
+                                        ? IMAGE_SIZES.fullWidth
+                                        : undefined
+                                }
+                                alt=""
+                                aria-hidden="true"
+                                className="absolute inset-0 h-full w-full object-cover"
+                                loading="eager"
+                                fetchPriority={
+                                    hasChangedSlide ? 'auto' : 'high'
+                                }
+                                decoding="async"
+                            />
+                        ) : activeIsVideo ? (
                             <video
                                 src={activeSlide.image}
                                 // IMG-F3: the still shows at once (and is preloaded by the server for the first slide) while the video loads.
@@ -338,7 +453,7 @@ function HeroSlider({
                         <div className="relative z-10 flex h-full min-w-0 flex-col justify-between overflow-hidden px-4 py-5 sm:px-10 sm:py-8 lg:px-14 lg:py-10">
                             <motion.div
                                 className="max-w-full space-y-2 sm:max-w-xl sm:space-y-3 lg:max-w-2xl"
-                                initial="hidden"
+                                initial={textInitial}
                                 animate="visible"
                                 variants={{
                                     hidden: { opacity: 0, y: 12 },
@@ -418,7 +533,11 @@ function HeroSlider({
                             {/* Stat cards — desktop only (avoids squeezing/overlapping the bottom pills on shorter tablet/mobile viewports); capped at 3 to match the fixed 3-column strip */}
                             <motion.div
                                 className="hidden grid-cols-3 gap-3 pb-8 lg:grid"
-                                initial={{ opacity: 0, y: 10 }}
+                                initial={
+                                    hasChangedSlide
+                                        ? { opacity: 0, y: 10 }
+                                        : false
+                                }
                                 animate={{ opacity: 1, y: 0 }}
                                 transition={{
                                     duration: 0.35,
@@ -478,8 +597,10 @@ function HeroSlider({
                                     }
                                     aria-label={`Go to slide ${index + 1}`}
                                     aria-current={index === activeIndex}
+                                    // PERF-HERO: only the colour transitions; animating
+                                    // width was a non-composited animation.
                                     className={cn(
-                                        'h-1.5 rounded-full transition-all',
+                                        'h-1.5 rounded-full transition-colors',
                                         index === activeIndex
                                             ? 'w-5 bg-white'
                                             : 'w-1.5 bg-white/40 hover:bg-white/60',
@@ -1091,6 +1212,7 @@ function Home(): React.JSX.Element {
                                 image: s.image,
                                 imageSrcset: s.image_srcset ?? null,
                                 poster: s.poster ?? null,
+                                posterSrcset: s.poster_srcset ?? null,
                                 stats: s.stats || [],
                             }))}
                             autoplaySeconds={
@@ -1358,12 +1480,14 @@ function Home(): React.JSX.Element {
                                 </div>
 
                                 <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                                    {bundleDeals.map((bundle) => (
-                                        <BundleCard
-                                            key={bundle.id}
-                                            bundle={bundle}
-                                        />
-                                    ))}
+                                    <Suspense fallback={null}>
+                                        {bundleDeals.map((bundle) => (
+                                            <LazyBundleCard
+                                                key={bundle.id}
+                                                bundle={bundle}
+                                            />
+                                        ))}
+                                    </Suspense>
                                 </div>
                             </div>
                         </div>

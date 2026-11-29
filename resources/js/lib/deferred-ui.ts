@@ -59,6 +59,15 @@ export const LazyNewsletterThankYouModal = lazyWithPreload(
     () => import('@/components/shared/NewsletterThankYouModal'),
 );
 
+/** PERF-JS: the header's Radix dropdowns, drawn as plain buttons until idle or first click. */
+export const LazyThemeSwitcher = lazyWithPreload(
+    () => import('@/components/layout/ThemeSwitcher'),
+);
+
+export const LazyHeaderAccountMenu = lazyWithPreload(
+    () => import('@/components/layout/HeaderAccountMenu'),
+);
+
 /** Runs `callback` once the page has loaded and the browser is idle. */
 function whenIdle(callback: () => void): () => void {
     let idleHandle: number | null = null;
@@ -111,6 +120,8 @@ export function usePreloadDeferredUi(): void {
                 LazyMobileMenu.preload();
                 LazySocialChatWidget.preload();
                 LazyNewsletterThankYouModal.preload();
+                LazyThemeSwitcher.preload();
+                LazyHeaderAccountMenu.preload();
             }),
         [],
     );

@@ -2,10 +2,12 @@ import { ShoppingBag } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import type { JSX } from 'react';
 
-// PERF-003: the full icon registry is about 50 KB gzip, so storefront pages
-// paint first and fetch it afterwards. The bag is what the icon falls back to.
+// PERF-003: storefront pages paint first and fetch the icons afterwards. The
+// bag is what the icon falls back to.
+// PERF-ICONS: a small curated icon set, not the full Lucide registry (which
+// it still loads for any icon outside that set).
 const CategoryIcon = lazy(() =>
-    import('@/lib/category-icons').then((module) => ({
+    import('@/lib/storefront-category-icons').then((module) => ({
         default: module.CategoryIcon,
     })),
 );

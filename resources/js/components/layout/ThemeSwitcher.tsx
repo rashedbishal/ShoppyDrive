@@ -1,4 +1,5 @@
-import { Check, Palette } from 'lucide-react';
+import { Check } from 'lucide-react';
+import { ThemeTriggerButton } from '@/components/layout/header-menu-triggers';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -9,20 +10,22 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { SITE_THEMES, useSiteTheme } from '@/hooks/use-theme';
 
-/** Lets a visitor pick their own storefront look. Purely client-side — stored in localStorage, no backend involved. */
-export default function ThemeSwitcher(): React.JSX.Element {
+/**
+ * Lets a visitor pick their own storefront look. Purely client-side — stored in localStorage, no backend involved.
+ * PERF-JS: loaded after the first paint (lib/deferred-ui); `defaultOpen` opens it at once when the button was
+ * clicked before it loaded.
+ */
+export default function ThemeSwitcher({
+    defaultOpen = false,
+}: {
+    defaultOpen?: boolean;
+}): React.JSX.Element {
     const { theme, setTheme } = useSiteTheme();
 
     return (
-        <DropdownMenu modal={false}>
+        <DropdownMenu modal={false} defaultOpen={defaultOpen}>
             <DropdownMenuTrigger asChild>
-                <button
-                    type="button"
-                    aria-label="Change theme"
-                    className="inline-flex size-10 items-center justify-center rounded-xl text-[var(--color-text-secondary)] transition hover:bg-[var(--color-surface-alt)] hover:text-[var(--color-text-primary)]"
-                >
-                    <Palette className="size-5" />
-                </button>
+                <ThemeTriggerButton />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
                 <DropdownMenuLabel>Theme</DropdownMenuLabel>

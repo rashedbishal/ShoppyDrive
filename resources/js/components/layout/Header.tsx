@@ -3,33 +3,29 @@ import { AnimatePresence, m as motion } from 'framer-motion';
 import {
     Heart,
     LogIn,
-    LogOut,
     Menu,
     Package,
     Search,
     ShoppingBag,
-    UserCircle2,
-    UserCog,
     X,
 } from 'lucide-react';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    AccountTriggerButton,
+    ThemeTriggerButton,
+} from '@/components/layout/header-menu-triggers';
 import MegaMenu from '@/components/layout/MegaMenu';
-import ThemeSwitcher from '@/components/layout/ThemeSwitcher';
 import { LogoutConfirmDialog } from '@/components/shared/LogoutConfirmDialog';
 import { SearchBar } from '@/components/shared/SearchBar';
 import { SiteLogo } from '@/components/shared/SiteLogo';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { useInitials } from '@/hooks/use-initials';
 import { usePendingCartArrivals } from '@/lib/add-to-cart-feedback';
-import { LazyMobileMenu, useHasOpened } from '@/lib/deferred-ui';
+import {
+    LazyHeaderAccountMenu,
+    LazyMobileMenu,
+    LazyThemeSwitcher,
+    useBrowserIdle,
+    useHasOpened,
+} from '@/lib/deferred-ui';
 import { isMousePointer } from '@/lib/mouse-hover';
 import { cn } from '@/lib/utils';
 import { useCartStore } from '@/stores/cartStore';
@@ -68,8 +64,15 @@ function NavHoverPill(): React.JSX.Element {
 
 export default function Header(): React.JSX.Element {
     const page = usePage<SharedPageProps>();
-    const getInitials = useInitials();
     const user = page.props.auth?.user ?? null;
+    // PERF-JS: the theme and account dropdowns (Radix) load once the browser
+    // is idle, or at once on a first click, which then opens them as soon as
+    // they arrive; until then the same buttons are drawn without the menu.
+    const browserIdle = useBrowserIdle();
+    const [themeMenuRequested, setThemeMenuRequested] = useState(false);
+    const [accountMenuRequested, setAccountMenuRequested] = useState(false);
+    const showThemeMenu = browserIdle || themeMenuRequested;
+    const showAccountMenu = browserIdle || accountMenuRequested;
     const openCart = useUiStore((state) => state.openCart);
     const openMobileMenu = useUiStore((state) => state.openMobileMenu);
     const closeMobileMenu = useUiStore((state) => state.closeMobileMenu);
@@ -450,7 +453,20 @@ export default function Header(): React.JSX.Element {
 
                             {/* Theme switcher (moved to the mobile sidebar on small screens) */}
                             <div className="hidden lg:block">
-                                <ThemeSwitcher />
+                                {showThemeMenu ? (
+                                    <Suspense fallback={<ThemeTriggerButton />}>
+                                        <LazyThemeSwitcher
+                                            defaultOpen={themeMenuRequested}
+                                        />
+                                    </Suspense>
+                                ) : (
+                                    <ThemeTriggerButton
+                                        aria-haspopup="menu"
+                                        onClick={() =>
+                                            setThemeMenuRequested(true)
+                                        }
+                                    />
+                                )}
                             </div>
 
                             {/* Wishlist */}
@@ -490,89 +506,29 @@ export default function Header(): React.JSX.Element {
 
                             {/* Auth */}
                             {user ? (
-                                <DropdownMenu modal={false}>
-                                    <DropdownMenuTrigger asChild>
-                                        <button
-                                            type="button"
-                                            className="ml-1 flex items-center gap-2.5 rounded-2xl border border-[var(--color-border)] bg-white px-2.5 py-1.5 transition hover:border-[var(--color-primary)] hover:shadow-sm"
-                                        >
-                                            <Avatar className="size-8">
-                                                <AvatarImage
-                                                    src={
-                                                        user.avatar ?? undefined
-                                                    }
-                                                    alt={user.name}
-                                                />
-                                                <AvatarFallback className="bg-[var(--color-secondary)] text-[11px] text-white">
-                                                    {getInitials(user.name)}
-                                                </AvatarFallback>
-                                            </Avatar>
-                                            <span className="hidden max-w-[120px] flex-col text-left leading-none md:flex">
-                                                <span className="truncate text-[13px] font-semibold text-[var(--color-text-primary)]">
-                                                    {user.name}
-                                                </span>
-                                                <span className="mt-0.5 text-[11px] text-[var(--color-text-secondary)]">
-                                                    My account
-                                                </span>
-                                            </span>
-                                        </button>
-                                    </DropdownMenuTrigger>
-                                    <DropdownMenuContent
-                                        align="end"
-                                        className="w-56 rounded-2xl p-2 shadow-[var(--shadow-dropdown)]"
+                                showAccountMenu ? (
+                                    <Suspense
+                                        fallback={
+                                            <AccountTriggerButton user={user} />
+                                        }
                                     >
-                                        <DropdownMenuLabel className="px-3 py-2">
-                                            <p className="text-sm font-semibold text-[var(--color-text-primary)]">
-                                                {user.name}
-                                            </p>
-                                            <p className="text-xs text-[var(--color-text-secondary)]">
-                                                {user.email}
-                                            </p>
-                                        </DropdownMenuLabel>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem
-                                            onSelect={(e) => {
-                                                e.preventDefault();
-                                                router.get('/account');
-                                            }}
-                                            className="cursor-pointer rounded-xl px-3 py-2.5"
-                                        >
-                                            <UserCircle2 className="size-4" />
-                                            My account
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                            onSelect={(e) => {
-                                                e.preventDefault();
-                                                router.get('/account/orders');
-                                            }}
-                                            className="cursor-pointer rounded-xl px-3 py-2.5"
-                                        >
-                                            <Package className="size-4" />
-                                            My orders
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                            onSelect={(e) => {
-                                                e.preventDefault();
-                                                router.get('/account/profile');
-                                            }}
-                                            className="cursor-pointer rounded-xl px-3 py-2.5"
-                                        >
-                                            <UserCog className="size-4" />
-                                            Profile &amp; settings
-                                        </DropdownMenuItem>
-                                        <DropdownMenuSeparator />
-                                        <DropdownMenuItem
-                                            onSelect={(e) => {
-                                                e.preventDefault();
-                                                setLogoutConfirmOpen(true);
-                                            }}
-                                            className="cursor-pointer rounded-xl px-3 py-2.5 text-[var(--color-primary)]"
-                                        >
-                                            <LogOut className="size-4" />
-                                            Log out
-                                        </DropdownMenuItem>
-                                    </DropdownMenuContent>
-                                </DropdownMenu>
+                                        <LazyHeaderAccountMenu
+                                            user={user}
+                                            defaultOpen={accountMenuRequested}
+                                            onLogout={() =>
+                                                setLogoutConfirmOpen(true)
+                                            }
+                                        />
+                                    </Suspense>
+                                ) : (
+                                    <AccountTriggerButton
+                                        user={user}
+                                        aria-haspopup="menu"
+                                        onClick={() =>
+                                            setAccountMenuRequested(true)
+                                        }
+                                    />
+                                )
                             ) : (
                                 <div className="ml-1 hidden items-center gap-2 md:flex">
                                     <Link

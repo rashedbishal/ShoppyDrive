@@ -1,7 +1,10 @@
 import { useReducedMotion } from 'framer-motion';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Children, useCallback, useEffect, useRef, useState } from 'react';
 
+import { isMousePointer } from '@/lib/mouse-hover';
 import { cn } from '@/lib/utils';
+
+type TrackMeasurements = { step: number; overflow: number };
 
 type AutoSliderProps = {
     children: React.ReactNode;
@@ -27,35 +30,79 @@ export function AutoSlider({
     const trackRef = useRef<HTMLDivElement>(null);
     const [paused, setPaused] = useState(false);
     const reducedMotion = useReducedMotion();
+    // PERF-REFLOW: auto-advance only while the row is on screen.
+    const [inView, setInView] = useState(true);
     const drag = useRef<{ x: number; left: number; moved: boolean } | null>(
         null,
     );
+    // PERF-REFLOW: the step and overflow are measured once and again only
+    // after a resize or a change of items, instead of on every tick (each
+    // tick's getComputedStyle/offsetWidth/scrollWidth forced a layout).
+    const measurements = useRef<TrackMeasurements | null>(null);
+    const itemCount = Children.count(children);
 
-    const advance = useCallback(() => {
+    const measure = useCallback((): TrackMeasurements | null => {
         const track = trackRef.current;
         const first = track?.firstElementChild as HTMLElement | null;
 
         if (!track || !first) {
-            return;
+            return null;
         }
 
         const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
-        const step = first.offsetWidth + gap;
-        const atEnd =
-            track.scrollLeft >= track.scrollWidth - track.clientWidth - 4;
+        measurements.current = {
+            step: first.offsetWidth + gap,
+            overflow: track.scrollWidth - track.clientWidth,
+        };
 
-        if (track.scrollWidth <= track.clientWidth + 4) {
-            return;
-        }
-
-        track.scrollTo({
-            left: atEnd ? 0 : track.scrollLeft + step,
-            behavior: 'smooth',
-        });
+        return measurements.current;
     }, []);
 
     useEffect(() => {
-        if (paused || reducedMotion) {
+        const track = trackRef.current;
+        measurements.current = null;
+
+        if (!track || typeof ResizeObserver === 'undefined') {
+            return undefined;
+        }
+
+        const resizeObserver = new ResizeObserver(() => {
+            measurements.current = null;
+        });
+        resizeObserver.observe(track);
+
+        const intersectionObserver =
+            typeof IntersectionObserver === 'undefined'
+                ? null
+                : new IntersectionObserver(([entry]) =>
+                      setInView(entry.isIntersecting),
+                  );
+        intersectionObserver?.observe(track);
+
+        return () => {
+            resizeObserver.disconnect();
+            intersectionObserver?.disconnect();
+        };
+    }, [itemCount]);
+
+    const advance = useCallback(() => {
+        const track = trackRef.current;
+        const sizes = measurements.current ?? measure();
+
+        if (!track || !sizes || sizes.overflow <= 4) {
+            return;
+        }
+
+        const atEnd = track.scrollLeft >= sizes.overflow - 4;
+
+        track.scrollTo({
+            left: atEnd ? 0 : track.scrollLeft + sizes.step,
+            behavior: 'smooth',
+        });
+    }, [measure]);
+
+    useEffect(() => {
+        if (paused || reducedMotion || !inView) {
             return;
         }
 
@@ -66,7 +113,7 @@ export function AutoSlider({
         }, interval);
 
         return () => window.clearInterval(timer);
-    }, [advance, interval, paused, reducedMotion]);
+    }, [advance, interval, paused, reducedMotion, inView]);
 
     const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
         const track = trackRef.current;
@@ -123,8 +170,18 @@ export function AutoSlider({
             role="region"
             aria-roledescription="carousel"
             aria-label={label}
-            onMouseEnter={() => setPaused(true)}
-            onMouseLeave={() => setPaused(false)}
+            // A real mouse only: touch has its own touchstart/touchend pause,
+            // and an emulated mouseenter after a tap used to leave it paused.
+            onPointerEnter={(event) => {
+                if (isMousePointer(event)) {
+                    setPaused(true);
+                }
+            }}
+            onPointerLeave={(event) => {
+                if (isMousePointer(event)) {
+                    setPaused(false);
+                }
+            }}
             onFocus={() => setPaused(true)}
             onBlur={() => setPaused(false)}
             onTouchStart={() => setPaused(true)}

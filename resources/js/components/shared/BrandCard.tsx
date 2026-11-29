@@ -56,6 +56,10 @@ export function BrandCard({
                     <img
                         src={brand.logo ?? ''}
                         alt={`${brand.name} logo`}
+                        // PERF-IMG: intrinsic size for the fixed square box
+                        // (CSS still sizes it; object-contain keeps the artwork).
+                        width={112}
+                        height={112}
                         loading="lazy"
                         decoding="async"
                         onError={() => setHasLogoError(true)}

@@ -13,6 +13,10 @@
     $bootLook = \App\Support\LoadingScreenSettings::forFrontend($bootSettings);
     $bootLogo = ($bootSettings['loading_logo'] ?? null) ?: ($bootSettings['logo'] ?? null);
     $bootLogo = is_string($bootLogo) && $bootLogo !== '' ? $bootLogo : null;
+    // PERF-IMG: the logo is drawn at most loading_logo_size CSS px (60% of it
+    // on phones), so a smaller WebP copy is enough where one exists; the
+    // breakpoints follow the spinner's own clamp() below.
+    $bootLogoSrcset = $bootLogo !== null ? app(\App\Support\ImageVariants::class)->srcset($bootLogo) : null;
     $bootRing = (float) $bootLook['loading_ring_size'];
     $bootStroke = (float) $bootLook['loading_ring_thickness'];
     $bootRadius = ($bootRing - $bootStroke) / 2;
@@ -124,7 +128,7 @@
             <circle class="boot-loader-arc" cx="{{ $bootRing / 2 }}" cy="{{ $bootRing / 2 }}" r="{{ $bootRadius }}" fill="none" stroke="url(#boot-loader-gradient)" stroke-width="{{ $bootStroke }}" stroke-linecap="round" pathLength="100" stroke-dasharray="1 100" transform="rotate(-90 {{ $bootRing / 2 }} {{ $bootRing / 2 }})" />
         </svg>
         @if($bootLogo)
-            <img src="{{ $bootLogo }}" alt="" decoding="async" fetchpriority="high">
+            <img src="{{ $bootLogo }}" @if($bootLogoSrcset) srcset="{{ $bootLogoSrcset }}" sizes="(max-width: 614px) {{ round($bootLook['loading_logo_size'] * 0.6) }}px, (max-width: 1024px) {{ round($bootLook['loading_logo_size'] * 100 / 1024, 2) }}vw, {{ $bootLook['loading_logo_size'] }}px" @endif alt="" decoding="async" fetchpriority="high">
         @else
             {{-- No logo uploaded: the same built-in mark as LoadingLogoSpinner (AppLogoIcon in a rounded square). --}}
             <span class="boot-loader-mark-fallback">

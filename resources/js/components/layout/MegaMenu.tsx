@@ -17,7 +17,10 @@ import type { Id, SharedPageProps } from '@/types';
 // Header/MegaMenu is part of the eagerly-bundled main chunk — deferring this
 // import keeps that cost out of every page load, paid only when the menu opens.
 const CategoryIcon = lazy(() =>
-    import('@/lib/category-icons').then((m) => ({ default: m.CategoryIcon })),
+    // PERF-ICONS: curated storefront icons; the full registry only for others.
+    import('@/lib/storefront-category-icons').then((m) => ({
+        default: m.CategoryIcon,
+    })),
 );
 
 const PANE_WIDTH = 420;

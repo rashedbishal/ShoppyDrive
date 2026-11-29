@@ -26,7 +26,10 @@ import type { SharedPageProps } from '@/types';
 // Lazy-loaded like in MegaMenu: the dynamic icon registry is large, so it's
 // only fetched once the menu actually renders category rows.
 const CategoryIcon = lazy(() =>
-    import('@/lib/category-icons').then((m) => ({ default: m.CategoryIcon })),
+    // PERF-ICONS: curated storefront icons; the full registry only for others.
+    import('@/lib/storefront-category-icons').then((m) => ({
+        default: m.CategoryIcon,
+    })),
 );
 
 type MobileMenuProps = {
