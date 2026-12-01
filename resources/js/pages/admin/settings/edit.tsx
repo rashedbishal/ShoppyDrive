@@ -16,9 +16,51 @@ import { ImageUpload } from '@/components/ui/image-upload';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 
+type VideoLimitKey =
+    | 'video_max_mb_products'
+    | 'video_max_mb_hero_slides'
+    | 'video_max_mb_newsletter';
+
+/** One row of VideoUploadLimits::FIELDS, with the value in effect. */
+type VideoUploadLimit = {
+    key: VideoLimitKey;
+    label: string;
+    hint: string;
+    value: number;
+    default: number;
+    max: number;
+};
+
 type Props = {
     settings: Record<string, string | Record<string, string> | null>;
+    videoUploadLimits: VideoUploadLimit[];
+    /** The largest upload this server's PHP accepts, in MB; null when unlimited. */
+    serverUploadMaxMb: number | null;
 };
+
+/**
+ * What's wrong with a typed video size limit, or null when it's fine.
+ * Mirrors VideoUploadLimits::rules() on the server: a whole number of
+ * megabytes from 1 to the field's ceiling, with no 0, decimals, signs or
+ * units.
+ */
+function videoLimitError(value: string, max: number): string | null {
+    const trimmed = value.trim();
+
+    if (trimmed === '') {
+        return `Enter a size in MB, from 1 to ${max}.`;
+    }
+
+    if (!/^[1-9][0-9]*$/.test(trimmed)) {
+        return `Use a whole number from 1 to ${max} (no 0, decimals, letters or "MB").`;
+    }
+
+    if (Number(trimmed) > max) {
+        return `The most allowed here is ${max} MB.`;
+    }
+
+    return null;
+}
 
 type LoadingScreenKey = keyof typeof LOADING_SCREEN_FIELDS;
 
@@ -174,10 +216,14 @@ function useImagePreviewUrl(value: File | string | null): string | null {
     return typeof value === 'string' ? value || null : fileUrl;
 }
 
-export default function SettingsEdit({ settings }: Props) {
+export default function SettingsEdit({
+    settings,
+    videoUploadLimits,
+    serverUploadMaxMb,
+}: Props) {
     const socialLinks = (settings.social_links ?? {}) as Record<string, string>;
 
-    const { data, setData, post, processing, errors } = useForm({
+    const { data, setData, post, processing, errors, clearErrors } = useForm({
         _method: 'PUT',
         site_name: (settings.site_name as string) ?? '',
         currency_symbol: (settings.currency_symbol as string) ?? '৳',
@@ -226,6 +272,11 @@ export default function SettingsEdit({ settings }: Props) {
         messenger_link: (settings.messenger_link as string) ?? '',
         bkash_number: (settings.bkash_number as string) ?? '',
         nagad_number: (settings.nagad_number as string) ?? '',
+        // Kept as typed text so a bad value can be shown and explained,
+        // not silently turned into a number.
+        ...(Object.fromEntries(
+            videoUploadLimits.map((limit) => [limit.key, String(limit.value)]),
+        ) as Record<VideoLimitKey, string>),
     });
 
     const loadingLogoPreview = useImagePreviewUrl(data.loading_logo);
@@ -277,6 +328,15 @@ export default function SettingsEdit({ settings }: Props) {
         loadingErrors.loading_ring_thickness,
     );
     const previewScale = Math.min(1, LOADING_PREVIEW_MAX_PX / previewRingSize);
+    const videoLimitErrors = Object.fromEntries(
+        videoUploadLimits.map((limit) => [
+            limit.key,
+            videoLimitError(data[limit.key], limit.max),
+        ]),
+    ) as Record<VideoLimitKey, string | null>;
+    const firstVideoLimitError = videoUploadLimits.find(
+        (limit) => videoLimitErrors[limit.key] !== null,
+    );
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -289,6 +349,12 @@ export default function SettingsEdit({ settings }: Props) {
                     ) ?? '',
                 )
                 ?.focus();
+
+            return;
+        }
+
+        if (firstVideoLimitError) {
+            document.getElementById(firstVideoLimitError.key)?.focus();
 
             return;
         }
@@ -599,6 +665,88 @@ export default function SettingsEdit({ settings }: Props) {
                                         photos from the server
                                     </li>
                                 </ul>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card className="shadow-sm">
+                        <CardHeader className="border-b border-slate-100">
+                            <CardTitle className="text-sm font-semibold text-slate-700">
+                                Video Upload Size Limits
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4 pt-3">
+                            <p className="text-xs leading-relaxed text-slate-600">
+                                The largest video, in MB, an admin can upload in
+                                each place. Use whole numbers only. Photos and
+                                other files keep their own limits, and product
+                                and hero slide videos must still be MP4 (H.264)
+                                and 720p or smaller.
+                            </p>
+                            <div className="grid gap-4 sm:grid-cols-3">
+                                {videoUploadLimits.map((limit) => {
+                                    const typed = data[limit.key];
+                                    const error =
+                                        videoLimitErrors[limit.key] ??
+                                        errors[limit.key] ??
+                                        null;
+                                    const aboveServerLimit =
+                                        error === null &&
+                                        serverUploadMaxMb !== null &&
+                                        Number(typed) > serverUploadMaxMb;
+
+                                    return (
+                                        <SettingsField
+                                            key={limit.key}
+                                            label={limit.label}
+                                            hint={`${limit.hint} 1 to ${limit.max} MB (default ${limit.default} MB).`}
+                                        >
+                                            <div className="flex max-w-[160px] items-center gap-2">
+                                                <input
+                                                    id={limit.key}
+                                                    type="text"
+                                                    inputMode="numeric"
+                                                    autoComplete="off"
+                                                    maxLength={3}
+                                                    aria-invalid={
+                                                        error ? true : undefined
+                                                    }
+                                                    className={cn(
+                                                        settingsInputClass,
+                                                        error &&
+                                                            'border-red-400 focus:border-red-500 focus:ring-red-500/20',
+                                                    )}
+                                                    value={typed}
+                                                    onChange={(e) => {
+                                                        setData(
+                                                            limit.key,
+                                                            e.target.value,
+                                                        );
+                                                        clearErrors(limit.key);
+                                                    }}
+                                                />
+                                                <span className="text-sm text-slate-600">
+                                                    MB
+                                                </span>
+                                            </div>
+                                            {error && (
+                                                <p className="mt-1 text-xs font-medium text-red-600">
+                                                    {error}
+                                                </p>
+                                            )}
+                                            {aboveServerLimit && (
+                                                <p className="mt-1 text-xs font-medium text-amber-700">
+                                                    This server currently
+                                                    accepts uploads of up to{' '}
+                                                    {serverUploadMaxMb} MB, so a
+                                                    larger video will fail until
+                                                    the hosting PHP upload limit
+                                                    is raised.
+                                                </p>
+                                            )}
+                                        </SettingsField>
+                                    );
+                                })}
                             </div>
                         </CardContent>
                     </Card>
@@ -939,6 +1087,11 @@ export default function SettingsEdit({ settings }: Props) {
                         {hasLoadingErrors && (
                             <p className="text-sm text-red-600">
                                 Fix the Loading Screen values above to save.
+                            </p>
+                        )}
+                        {firstVideoLimitError && (
+                            <p className="text-sm text-red-600">
+                                Fix the Video Upload Size Limits above to save.
                             </p>
                         )}
                     </div>

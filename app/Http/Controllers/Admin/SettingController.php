@@ -15,6 +15,7 @@ use App\Services\SteadfastCourierService;
 use App\Support\ImageVariants;
 use App\Support\LoadingScreenSettings;
 use App\Support\ReviewImageSettings;
+use App\Support\VideoUploadLimits;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -110,8 +111,25 @@ class SettingController extends Controller
 
     public function edit(): Response
     {
+        $videoLimits = VideoUploadLimits::all();
+
         return Inertia::render('admin/settings/edit', [
             'settings' => $this->settingsProp(self::GENERAL_FIELDS),
+            // The video size limits in effect (a field never saved shows its
+            // default), with each field's ceiling, and the largest upload
+            // this server's PHP accepts so the page can warn above it.
+            'videoUploadLimits' => collect(VideoUploadLimits::FIELDS)
+                ->map(fn (array $field, string $key): array => [
+                    'key' => $key,
+                    'label' => $field['label'],
+                    'hint' => $field['hint'],
+                    'value' => $videoLimits[$key],
+                    'default' => $field['default'],
+                    'max' => $field['max'],
+                ])
+                ->values()
+                ->all(),
+            'serverUploadMaxMb' => VideoUploadLimits::serverUploadMaxMegabytes(),
         ]);
     }
 
@@ -184,6 +202,8 @@ class SettingController extends Controller
             // Customer review photos: on/off and how many per review (1 to 5).
             'review_images_enabled' => ['nullable', 'boolean'],
             'review_images_max' => ['nullable', 'integer', 'min:1', 'max:'.ReviewImageSettings::MAX_PER_REVIEW_LIMIT],
+            // Largest video, in whole MB, for products, hero slides and newsletter attachments.
+            ...VideoUploadLimits::rules(),
             'logo' => $request->hasFile('logo') ? ['image', 'max:2048'] : ['nullable'],
             'loading_logo' => $request->hasFile('loading_logo')
                 ? ['image', 'max:2048', 'dimensions:max_width='.LoadingScreenSettings::LOGO_UPLOAD_MAX_SIDE.',max_height='.LoadingScreenSettings::LOGO_UPLOAD_MAX_SIDE]
@@ -284,6 +304,7 @@ class SettingController extends Controller
             'points_redeem_max_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
         ], [
             'loading_logo.dimensions' => 'The loading logo can be at most '.LoadingScreenSettings::LOGO_UPLOAD_MAX_SIDE.' × '.LoadingScreenSettings::LOGO_UPLOAD_MAX_SIDE.' pixels. Please resize it and upload again.',
+            ...VideoUploadLimits::messages(),
         ], LoadingScreenSettings::attributes());
 
         $this->ensureReferralPercentDiscountWithinCap($request);
@@ -341,6 +362,17 @@ class SettingController extends Controller
                 ['key' => ReviewImageSettings::MAX_PER_REVIEW_KEY],
                 ['value' => $request->integer('review_images_max'), 'group' => 'reviews'],
             );
+        }
+
+        // Stored as real integers (a multipart request carries strings);
+        // already checked to be whole numbers within each field's ceiling.
+        foreach (array_keys(VideoUploadLimits::FIELDS) as $key) {
+            if ($request->has($key)) {
+                Setting::updateOrCreate(
+                    ['key' => $key],
+                    ['value' => $request->integer($key), 'group' => 'uploads'],
+                );
+            }
         }
 
         $fields = [

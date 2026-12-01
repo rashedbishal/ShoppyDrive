@@ -29,6 +29,7 @@ use App\Support\ProductStockToken;
 use App\Support\SearchSuggestionCache;
 use App\Support\UnusedUploadRemover;
 use App\Support\VariantAttributeLabels;
+use App\Support\VideoUploadLimits;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -135,6 +136,8 @@ class ProductController extends Controller
             'subCategories' => SubCategory::active()->orderBy('name')->get(['id', 'name', 'category_id']),
             'brands' => Brand::active()->orderBy('name')->get(['id', 'name']),
             'variantAttributes' => $this->variantAttributesForForm(),
+            // The admin's product video size limit (Admin › Settings), for the form's own check.
+            'maxVideoMb' => VideoUploadLimits::products(),
         ]);
     }
 
@@ -214,6 +217,8 @@ class ProductController extends Controller
             'subCategories' => SubCategory::active()->orderBy('name')->get(['id', 'name', 'category_id']),
             'brands' => Brand::active()->orderBy('name')->get(['id', 'name']),
             'variantAttributes' => $this->variantAttributesForForm(),
+            // The admin's product video size limit (Admin › Settings), for the form's own check.
+            'maxVideoMb' => VideoUploadLimits::products(),
         ]);
     }
 

@@ -12,8 +12,11 @@ use App\Models\NewsletterSubscriber;
 use App\Models\Product;
 use App\Services\ImageOptimizer;
 use App\Support\AdminListUrl;
+use App\Support\VideoUploadLimits;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -44,6 +47,9 @@ class NewsletterController extends Controller
      * directory on the local disk, removed when its batch completes.
      */
     public const ATTACHMENT_ROOT = 'newsletter-attachments';
+
+    /** Largest non-video attachment; a video's limit is the admin's setting (VideoUploadLimits). */
+    private const MAX_ATTACHMENT_MEGABYTES = 10;
 
     public const BATCH_NAME_PREFIX = 'newsletter:';
 
@@ -121,6 +127,8 @@ class NewsletterController extends Controller
         return Inertia::render('admin/newsletter/compose', [
             'products' => $products,
             'active_subscribers_count' => NewsletterSubscriber::where('is_active', true)->count(),
+            'max_attachment_mb' => self::MAX_ATTACHMENT_MEGABYTES,
+            'max_video_attachment_mb' => VideoUploadLimits::newsletter(),
         ]);
     }
 
@@ -144,11 +152,29 @@ class NewsletterController extends Controller
         $attachmentDirectory = self::ATTACHMENT_ROOT.'/'.$sendId;
 
         if ($type === 'custom') {
+            $maxVideoMegabytes = VideoUploadLimits::newsletter();
+
             $data = $request->validate([
                 'subject' => ['required', 'string', 'max:150'],
                 'body' => ['required', 'string', 'max:20000'],
                 'attachments' => ['nullable', 'array'],
-                'attachments.*' => ['file', 'max:10240'],
+                'attachments.*' => ['file', function (string $attribute, mixed $value, Closure $fail) use ($maxVideoMegabytes): void {
+                    if (! $value instanceof UploadedFile) {
+                        return;
+                    }
+
+                    // A video may be as large as the admin's newsletter video
+                    // limit (Admin › Settings, at most 18 MB); every other
+                    // file keeps the fixed 10 MB limit.
+                    $isVideo = str_starts_with((string) $value->getMimeType(), 'video/');
+                    $maxMegabytes = $isVideo ? $maxVideoMegabytes : self::MAX_ATTACHMENT_MEGABYTES;
+
+                    if ($value->getSize() > $maxMegabytes * 1024 * 1024) {
+                        $fail($isVideo
+                            ? "Video attachments must be {$maxMegabytes} MB or smaller."
+                            : "Attachments must be {$maxMegabytes} MB or smaller (videos: up to {$maxVideoMegabytes} MB).");
+                    }
+                }],
             ]);
 
             $attachmentPaths = [];

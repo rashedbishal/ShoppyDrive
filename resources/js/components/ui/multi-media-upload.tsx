@@ -1,17 +1,19 @@
 import { Film, ImagePlus, MousePointer2, Star, X } from 'lucide-react';
 import React, { useRef, useState, useEffect } from 'react';
-import { imageRecommendation, RECOMMENDED_VIDEO, VIDEO_HOW_TO } from '@/lib/upload-recommendations';
+import { imageRecommendation, recommendedVideo, VIDEO_HOW_TO } from '@/lib/upload-recommendations';
 import { cn } from '@/lib/utils';
 import { captureVideoFrame, isVideoItem, mediaSourceKey } from '@/lib/video-frame';
 
 // FSA-20: mirrors the backend limits in ProductRequest.php exactly (image
 // and video caps differ because they're the same mixed-type field with very
-// different reasonable size expectations). This is advisory UX only — a
+// different reasonable size expectations; the video cap is the admin's
+// setting, passed in as `maxVideoMb`). This is advisory UX only — a
 // browser-reported File.type/size is trivially spoofable, so the backend's
 // own content-sniffed, size-checked validation remains the real boundary;
 // this only saves a legitimate admin an upload-then-rejection round trip.
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const MAX_VIDEO_BYTES = 10 * 1024 * 1024;
+/** Used only when no `maxVideoMb` is passed: the default product video limit (VideoUploadLimits). */
+const DEFAULT_MAX_VIDEO_MB = 10;
 const MAX_NEW_UPLOADS = 10;
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 /** DISC-98: mirrors ProductRequest::MAX_ALT_LENGTH. */
@@ -45,6 +47,8 @@ interface MultiMediaUploadProps {
     posters?: (File | string | null)[];
     /** Keyed by the media item itself, so a capture finishing after a reorder lands on the right video. */
     onPosterChange?: (item: string | File, poster: File | null) => void;
+    /** Largest video, in MB, as set in Admin › Settings. Mirrors VideoUploadLimits::products(). */
+    maxVideoMb?: number;
 }
 
 export function MultiMediaUpload({
@@ -63,6 +67,7 @@ export function MultiMediaUpload({
     onAltChange,
     posters,
     onPosterChange,
+    maxVideoMb = DEFAULT_MAX_VIDEO_MB,
 }: MultiMediaUploadProps): React.JSX.Element {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const posterInputRef = useRef<HTMLInputElement>(null);
@@ -223,13 +228,15 @@ export function MultiMediaUpload({
                 return;
             }
 
-            const maxBytes = isImage ? MAX_IMAGE_BYTES : MAX_VIDEO_BYTES;
+            const maxBytes = isImage
+                ? MAX_IMAGE_BYTES
+                : maxVideoMb * 1024 * 1024;
 
             if (file.size > maxBytes) {
                 setClientError(
                     isImage
                         ? `"${file.name}" is larger than 5MB. Please choose a smaller image.`
-                        : `"${file.name}" is larger than 10MB. Please choose a smaller video. ${VIDEO_HOW_TO}`,
+                        : `"${file.name}" is larger than ${maxVideoMb} MB. Please choose a smaller video. ${VIDEO_HOW_TO}`,
                 );
                 resetInput();
 
@@ -418,7 +425,7 @@ export function MultiMediaUpload({
             <p className="mt-2 text-xs text-slate-600">
                 Images: {imageRecommendation('1200 × 900 px (4:3)')} Larger
                 images are accepted (up to 5MB), but smaller files load
-                faster. Videos: {RECOMMENDED_VIDEO}, ideally 960 × 720 px
+                faster. Videos: {recommendedVideo(maxVideoMb)}, ideally 960 × 720 px
                 (4:3). {VIDEO_HOW_TO}
             </p>
 

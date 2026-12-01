@@ -36,6 +36,8 @@ type Props = {
     subCategories: { id: number; name: string; category_id: number }[];
     brands: { id: number; name: string }[];
     variantAttributes: VariantAttributeOption[];
+    /** The admin's product video limit, in MB (Admin › Settings). */
+    maxVideoMb: number;
 };
 
 const FIELD_LABELS: Record<string, string> = {
@@ -100,6 +102,7 @@ export default function ProductCreate({
     subCategories,
     brands,
     variantAttributes,
+    maxVideoMb,
 }: Props) {
     const listUrl = useAdminListUrl('admin.products.index');
     const {
@@ -757,6 +760,7 @@ export default function ProductCreate({
                                     value={data.images}
                                     onChange={setImages}
                                     error={errors.images}
+                                    maxVideoMb={maxVideoMb}
                                     tagOptions={tagOptions}
                                     tags={data.media_tags}
                                     primaryIndex={data.primary_image_index}

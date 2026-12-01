@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import {
     AlertTriangle,
@@ -43,6 +43,10 @@ type Product = {
 type Props = {
     products: Product[];
     active_subscribers_count: number;
+    /** Largest non-video attachment, in MB. Mirrors NewsletterController::MAX_ATTACHMENT_MEGABYTES. */
+    max_attachment_mb: number;
+    /** Largest video attachment, in MB, as set in Admin › Settings. Mirrors VideoUploadLimits::newsletter(). */
+    max_video_attachment_mb: number;
 };
 
 type EmailType = 'custom' | 'product_promotion' | null;
@@ -50,6 +54,8 @@ type EmailType = 'custom' | 'product_promotion' | null;
 export default function NewsletterCompose({
     products,
     active_subscribers_count,
+    max_attachment_mb,
+    max_video_attachment_mb,
 }: Props) {
     const listUrl = useAdminListUrl('admin.newsletter.index');
     const [emailType, setEmailType] = useState<EmailType>(null);
@@ -59,6 +65,41 @@ export default function NewsletterCompose({
     );
     const [selectedImage, setSelectedImage] = useState<string | null>(null);
     const [attachmentFiles, setAttachmentFiles] = useState<File[]>([]);
+    const [attachmentError, setAttachmentError] = useState<string | null>(null);
+    // The send posts through router (not customForm), so a server-side
+    // attachment rejection arrives in the page's own errors.
+    const pageErrors = usePage().props.errors as Record<string, string>;
+    const attachmentServerErrors = Object.entries(pageErrors)
+        .filter(([key]) => key.startsWith('attachments'))
+        .map(([, message]) => message);
+
+    /**
+     * Advisory only (the server checks every file again): adds the files
+     * within their limit and names the ones that are too large.
+     */
+    const addAttachments = (files: File[]) => {
+        const tooLarge: string[] = [];
+        const accepted = files.filter((file) => {
+            const limitMb = file.type.startsWith('video/')
+                ? max_video_attachment_mb
+                : max_attachment_mb;
+
+            if (file.size > limitMb * 1024 * 1024) {
+                tooLarge.push(`"${file.name}" (over ${limitMb} MB)`);
+
+                return false;
+            }
+
+            return true;
+        });
+
+        setAttachmentError(
+            tooLarge.length > 0
+                ? `Not attached, too large: ${tooLarge.join(', ')}.`
+                : null,
+        );
+        setAttachmentFiles((prev) => [...prev, ...accepted]);
+    };
 
     const customForm = useForm<{
         type: 'custom';
@@ -418,19 +459,36 @@ export default function NewsletterCompose({
                                                 className="sr-only"
                                                 onChange={(e) => {
                                                     if (e.target.files) {
-                                                        setAttachmentFiles(
-                                                            (prev) => [
-                                                                ...prev,
-                                                                ...Array.from(
-                                                                    e.target
-                                                                        .files!,
-                                                                ),
-                                                            ],
+                                                        addAttachments(
+                                                            Array.from(
+                                                                e.target.files,
+                                                            ),
                                                         );
                                                     }
                                                 }}
                                             />
                                         </label>
+                                        <p className="mt-1 text-xs text-slate-600">
+                                            Videos up to{' '}
+                                            {max_video_attachment_mb} MB, other
+                                            files up to {max_attachment_mb} MB
+                                            each.
+                                        </p>
+                                        {attachmentError && (
+                                            <p className="mt-1 text-xs text-red-600">
+                                                {attachmentError}
+                                            </p>
+                                        )}
+                                        {attachmentServerErrors.map(
+                                            (message) => (
+                                                <p
+                                                    key={message}
+                                                    className="mt-1 text-xs text-red-600"
+                                                >
+                                                    {message}
+                                                </p>
+                                            ),
+                                        )}
                                         <AnimatePresence initial={false}>
                                             {attachmentFiles.length > 0 && (
                                                 <AdminReveal key="attachments">

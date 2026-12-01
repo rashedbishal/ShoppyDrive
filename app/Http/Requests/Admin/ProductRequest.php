@@ -8,6 +8,7 @@ use App\Models\Attribute;
 use App\Models\AttributeValue;
 use App\Models\ProductVariant;
 use App\Rules\WebVideo;
+use App\Support\VideoUploadLimits;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
@@ -20,8 +21,9 @@ class ProductRequest extends FormRequest
     private const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
     // DISC-71 (owner decision 2026-11-18): product videos were capped at
-    // 50MB under FSA-20; now 10MB, H.264, 720p at most (WebVideo).
-    private const MAX_VIDEO_MEGABYTES = 10;
+    // 50MB under FSA-20; then 10MB, H.264, 720p at most (WebVideo). The size
+    // is now the admin's setting (VideoUploadLimits, default 10MB, at most
+    // 100MB); H.264 and 720p still apply.
 
     // Newly uploaded files only, per submission — never counts existing
     // media kept as plain string paths, so editing a product that already
@@ -170,7 +172,7 @@ class ProductRequest extends FormRequest
                 // express that, so the size check lives here, after the
                 // type is already known.
                 if ($isVideo) {
-                    (new WebVideo(self::MAX_VIDEO_MEGABYTES, requireH264: true))->validate($attribute, $value, $fail);
+                    (new WebVideo(VideoUploadLimits::products(), requireH264: true))->validate($attribute, $value, $fail);
 
                     return;
                 }

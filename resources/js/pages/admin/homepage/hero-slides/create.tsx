@@ -10,14 +10,19 @@ import { MediaUpload } from '@/components/ui/media-upload';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useRowKeys } from '@/hooks/use-row-keys';
-import { HERO_VIDEO_MAX_MB, VIDEO_HOW_TO } from '@/lib/upload-recommendations';
+import { VIDEO_HOW_TO } from '@/lib/upload-recommendations';
 import { maxLength, required, validate } from '@/lib/validate';
 import { useAutoVideoPoster } from '@/lib/video-frame';
 
 /** The hero banner's stat strip is a fixed 3-column row — more wouldn't fit. */
 const MAX_STATS = 3;
 
-export default function HeroSlideCreate() {
+type Props = {
+    /** The admin's hero slide video limit, in MB (Admin › Settings). Mirrors VideoUploadLimits::heroSlides(). */
+    max_video_mb: number;
+};
+
+export default function HeroSlideCreate({ max_video_mb }: Props) {
     const { data, setData, post, processing, errors, setError, clearErrors } =
         useForm({
             title: '',
@@ -207,8 +212,8 @@ export default function HeroSlideCreate() {
                                                 clearErrors('image');
                                             }}
                                             error={errors.image}
-                                            hint={`Image: 1920×1080px (16:9) landscape, minimum 1600×800px, WebP format, under 100 KB. Video: 1280×720px (16:9) at most, MP4 (H.264) format, ${HERO_VIDEO_MAX_MB} MB at most, no audio needed since it autoplays muted on loop — keep clips short (5–10s). ${VIDEO_HOW_TO} The media fills the full-width hero and crops to this ratio on smaller screens.`}
-                                            maxVideoSizeMb={HERO_VIDEO_MAX_MB}
+                                            hint={`Image: 1920×1080px (16:9) landscape, minimum 1600×800px, WebP format, under 100 KB. Video: 1280×720px (16:9) at most, MP4 (H.264) format, ${max_video_mb} MB at most, no audio needed since it autoplays muted on loop — keep clips short (5–10s). ${VIDEO_HOW_TO} The media fills the full-width hero and crops to this ratio on smaller screens.`}
+                                            maxVideoSizeMb={max_video_mb}
                                             previewClassName="h-56"
                                         />
                                     </div>

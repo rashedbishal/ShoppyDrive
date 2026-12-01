@@ -7,12 +7,13 @@
 /** Recommended image file size, in KB. */
 export const RECOMMENDED_IMAGE_MAX_KB = 100;
 
-/** Recommended video formats and size (DISC-71: product videos are refused above this). */
-export const RECOMMENDED_VIDEO =
-    'MP4 (H.264) format, 720p or smaller, up to 10 MB';
-
-/** DISC-71: hero slide videos are refused above this. Mirrors HeroSlideController::VIDEO_MAX_MEGABYTES. */
-export const HERO_VIDEO_MAX_MB = 2;
+/**
+ * Recommended video formats and size. Product videos are refused above
+ * `maxMb`, the admin's limit from Admin › Settings (VideoUploadLimits).
+ */
+export function recommendedVideo(maxMb: number): string {
+    return `MP4 (H.264) format, 720p or smaller, up to ${maxMb} MB`;
+}
 
 /** DISC-71: how an admin with no video tools makes a web-sized video. Mirrors WebVideo::HOW_TO_FIX. */
 export const VIDEO_HOW_TO =

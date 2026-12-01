@@ -96,6 +96,8 @@ type Props = {
     subCategories: { id: number; name: string; category_id: number }[];
     brands: { id: number; name: string }[];
     variantAttributes: VariantAttributeOption[];
+    /** The admin's product video limit, in MB (Admin › Settings). */
+    maxVideoMb: number;
 };
 
 /** A variant's values; a row saved before custom attributes has only Color/Size. */
@@ -151,6 +153,7 @@ export default function ProductEdit({
     subCategories,
     brands,
     variantAttributes,
+    maxVideoMb,
 }: Props) {
     const listUrl = useAdminListUrl('admin.products.index');
     const {
@@ -829,6 +832,7 @@ export default function ProductEdit({
                                     value={data.images}
                                     onChange={setImages}
                                     error={errors.images}
+                                    maxVideoMb={maxVideoMb}
                                     tagOptions={tagOptions}
                                     tags={data.media_tags}
                                     primaryIndex={data.primary_image_index}

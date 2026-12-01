@@ -8,8 +8,11 @@ use App\Http\Controllers\Controller;
 use App\Models\HeroSlide;
 use App\Rules\WebVideo;
 use App\Services\ImageOptimizer;
+use App\Support\VideoUploadLimits;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -18,15 +21,13 @@ class HeroSlideController extends Controller
     /** Extensions accepted for the slide's media file — still images or a short video. */
     private const MEDIA_EXTENSIONS = 'jpg,jpeg,png,webp,gif,mp4,webm,mov';
 
+    /** Still images only; a video's limit is the admin's setting (VideoUploadLimits). */
     private const MEDIA_MAX_KILOBYTES = 15360; // 15MB
 
     /** IMG-F3: the poster is a still image (any format ImageOptimizer turns into WebP). */
     private const string POSTER_EXTENSIONS = 'jpg,jpeg,png,webp';
 
     private const int POSTER_MAX_KILOBYTES = 5120;
-
-    /** DISC-71: the hero is the first thing a phone loads, so its video is held to far less than an image. */
-    private const VIDEO_MAX_MEGABYTES = 2;
 
     public function index(): Response
     {
@@ -37,7 +38,9 @@ class HeroSlideController extends Controller
 
     public function create(): Response
     {
-        return Inertia::render('admin/homepage/hero-slides/create');
+        return Inertia::render('admin/homepage/hero-slides/create', [
+            'max_video_mb' => VideoUploadLimits::heroSlides(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -46,7 +49,7 @@ class HeroSlideController extends Controller
             'title' => ['required', 'string', 'max:100'],
             'eyebrow' => ['nullable', 'string', 'max:50'],
             'description' => ['nullable', 'string', 'max:200'],
-            'image' => ['required', 'file', 'mimes:'.self::MEDIA_EXTENSIONS, 'max:'.self::MEDIA_MAX_KILOBYTES, new WebVideo(self::VIDEO_MAX_MEGABYTES, requireH264: false)],
+            'image' => $this->mediaRules(),
             'poster' => $request->hasFile('poster') ? ['image', 'mimes:'.self::POSTER_EXTENSIONS, 'max:'.self::POSTER_MAX_KILOBYTES] : ['nullable'],
             'primary_cta_label' => ['nullable', 'string', 'max:40'],
             'primary_cta_href' => ['nullable', 'string', 'max:255'],
@@ -69,6 +72,7 @@ class HeroSlideController extends Controller
     {
         return Inertia::render('admin/homepage/hero-slides/edit', [
             'slide' => $heroSlide,
+            'max_video_mb' => VideoUploadLimits::heroSlides(),
         ]);
     }
 
@@ -79,7 +83,7 @@ class HeroSlideController extends Controller
             'eyebrow' => ['nullable', 'string', 'max:50'],
             'description' => ['nullable', 'string', 'max:200'],
             'image' => $request->hasFile('image')
-                ? ['required', 'file', 'mimes:'.self::MEDIA_EXTENSIONS, 'max:'.self::MEDIA_MAX_KILOBYTES, new WebVideo(self::VIDEO_MAX_MEGABYTES, requireH264: false)]
+                ? $this->mediaRules()
                 : ['nullable'],
             'poster' => $request->hasFile('poster') ? ['image', 'mimes:'.self::POSTER_EXTENSIONS, 'max:'.self::POSTER_MAX_KILOBYTES] : ['nullable'],
             'primary_cta_label' => ['nullable', 'string', 'max:40'],
@@ -100,6 +104,34 @@ class HeroSlideController extends Controller
         $heroSlide->update($this->withPoster($request, $validated));
 
         return redirect()->route('admin.hero-slides.index')->with('success', 'Hero slide updated.');
+    }
+
+    /**
+     * The slide's media file: a still image up to 15 MB, or a video up to
+     * the admin's hero slide video limit (Admin › Settings, DISC-71 default
+     * 2 MB). A single `max:` rule can't hold two limits, so the image limit
+     * is checked here once the file is known not to be a video, and the
+     * video limit by WebVideo, which skips anything that isn't a video.
+     *
+     * @return list<mixed>
+     */
+    private function mediaRules(): array
+    {
+        return [
+            'required',
+            'file',
+            'mimes:'.self::MEDIA_EXTENSIONS,
+            function (string $attribute, mixed $value, Closure $fail): void {
+                if (! $value instanceof UploadedFile || str_starts_with((string) $value->getMimeType(), 'video/')) {
+                    return;
+                }
+
+                if ($value->getSize() > self::MEDIA_MAX_KILOBYTES * 1024) {
+                    $fail('Images must be '.(self::MEDIA_MAX_KILOBYTES / 1024).' MB or smaller.');
+                }
+            },
+            new WebVideo(VideoUploadLimits::heroSlides(), requireH264: false),
+        ];
     }
 
     public function destroy(HeroSlide $heroSlide): RedirectResponse
