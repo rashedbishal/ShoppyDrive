@@ -2,35 +2,38 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Mandatory Session-Resume Protocol (pre-launch remediation, since 2026-11-13)
+## Mandatory Session Protocol (pre-launch remediation, since 2026-11-13)
 
-Every session, before any ShoppyDrive work:
-
-1. Read this file.
-2. Read the **"PRODUCTION REMEDIATION CONTROL" section at the top of `docs/SHAPPYDRIVE_AUDIT_REMEDIATION_TRACKER.md`**: its mission, current focus, findings register, work history and deferred list.
-3. Check `git status` and the current commit. Compare them with the recorded progress; report and reconcile any discrepancy rather than trusting either side.
-4. Continue from the recorded current focus. Never restart the discovery audit unless the owner asks.
-5. Never implement a finding before presenting it to the owner and receiving explicit approval. One finding per approval; fix only the approved scope.
-6. Update that section immediately after every change.
-
-## Mandatory ShoppyDrive Session Handoff
+### Read first
 
 Before doing anything on ShoppyDrive, read these files completely, in this order:
 
-1. `CLAUDE.md`
-2. `docs/SHAPPYDRIVE_PROJECT_HANDOFF_2026-11-03.md` — current state, local commits, test results, next task
-3. `docs/SHAPPYDRIVE_AUDIT_REMEDIATION_TRACKER.md` — **operational status source of truth**
-4. `docs/SHOPPYDRIVE_FULL_SYSTEM_FORENSIC_AUDIT_REPORT_2026-11-02.md` — **original audit source of truth**
-5. `docs/SHAPPYDRIVE_PRODUCTION_READONLY_CHECKS.sql` — verified read-only production checks
+1. `CLAUDE.md` (this file)
+2. `docs/SHAPPYDRIVE_SESSION_HANDOFF_2026-11-28.md` — latest session snapshot (SEO batches DISC-76 onward, performance and CMS cleanup)
+3. `docs/SHAPPYDRIVE_PROJECT_HANDOFF_2026-11-03.md` — earlier handoff: state, local commits, test results, next task at that time
+4. `docs/SHAPPYDRIVE_AUDIT_REMEDIATION_TRACKER.md` — **operational status source of truth**. Start with its **"PRODUCTION REMEDIATION CONTROL"** section (mission, current focus, findings register, work history, deferred list), then its "Reconciled status" table.
+5. `docs/SHOPPYDRIVE_FULL_SYSTEM_FORENSIC_AUDIT_REPORT_2026-11-02.md` — **original audit source of truth** (FSA-01–24); `docs/SHAPPYDRIVE_FORENSIC_AUDIT_REPORT.txt` defines the CRIT/HIGH/MED/LOW findings. Read the report entry for the finding you'll work on before changing anything.
+6. `docs/SHAPPYDRIVE_PRODUCTION_READONLY_CHECKS.sql` — verified read-only production checks
 
-Rules:
-- Never assume previous conversation memory exists. Verify Git state and the tracker yourself.
-- Never repeat completed work without new evidence.
-- Never push or deploy without explicit approval. Pushing `main` auto-deploys to Hostinger and runs production migrations.
-- Never reset, stash, discard or overwrite user changes.
-- Preserve all finding IDs and commit history.
-- Never run production SQL or migrations. The user runs the read-only checks, and only with their approval.
+Handoff files are snapshots; where they disagree with the tracker, verify against the tracker, git and the live site rather than trusting either. Don't create other tracking documents.
+
+### Every session
+
+1. Never assume previous conversation memory exists. Check `git status` and the current commit yourself, compare them with the tracker's recorded progress, and report and reconcile any discrepancy rather than trusting either side. Treat uncommitted changes as someone's work.
+2. Continue from the tracker's recorded current focus and priority order — one finding at a time. Never restart the discovery audit unless the owner asks. Never redo a fix the tracker records as tested or deployed, or repeat completed work without new evidence.
+3. Never implement a finding before presenting it to the owner and receiving explicit approval. One finding per approval; fix only the approved scope.
+4. Update the tracker's PRODUCTION REMEDIATION CONTROL section immediately after every change (status, files, tests actually run, remaining work).
+5. Keep finding IDs, accepted risks, recorded decisions and commit history intact; never renumber or drop entries.
+6. Claim `DEPLOYED_UNVERIFIED` only with deploy-run evidence, and `VERIFIED_IN_PRODUCTION` only with production evidence supplied by the owner.
+
+### Hard rules
+
+These hold until the user explicitly approves each step separately — approval of one step never extends to the next:
+- Never stage, commit, push or deploy without that approval. Pushing `main` auto-deploys to Hostinger and runs production migrations.
+- Never access production, and never run production SQL or migrations. The user runs the read-only checks, and only with their approval.
 - Ask before modifying production configuration or `.github/workflows/deploy.yml`.
+- Treat every uncommitted change as intentional. Never reset, revert, discard, overwrite or `git stash`/`checkout` it, and never pop, drop or apply `stash@{0}`. When editing a file that already carries another task's uncommitted change, leave that change byte-for-byte intact.
+- Tests run on in-memory SQLite. Any MySQL test or migration runs only on a disposable `shoppydrive_test_*` database whose identity you verified first (`tests/SafeTestDatabase.php`, called from `TestCase::setUpTraits()`, refuses any non-SQLite connection whose effective database name — `DB_URL` included — lacks that prefix) — never the dev `ShoppyDrive` database (unless that migration was approved) or production.
 
 <laravel-boost-guidelines>
 === foundation rules ===
@@ -232,23 +235,9 @@ Use Wayfinder to generate TypeScript functions for Laravel routes. Import from `
 
 ShoppyDrive is a Bangladesh-focused ecommerce storefront + admin panel built on the Laravel React starter kit (Laravel 13, Inertia v3, React 19, Tailwind v4). It has two front ends sharing one Inertia app: a public storefront and an `/admin` back office, each with its own auth guard.
 
-## ShoppyDrive Remediation Tracking
+## Testing Caveats (SQLite vs MySQL)
 
-Findings are defined by `docs/SHOPPYDRIVE_FULL_SYSTEM_FORENSIC_AUDIT_REPORT_2026-11-02.md` (FSA-01–24) and `docs/SHAPPYDRIVE_FORENSIC_AUDIT_REPORT.txt` (CRIT/HIGH/MED/LOW). `docs/SHAPPYDRIVE_AUDIT_REMEDIATION_TRACKER.md` is the operational source of truth for status — its "Reconciled status" table at the top. Don't create other tracking documents. Every session:
-
-1. Read the tracker's reconciled table, and the report entry for the finding you'll work on, before changing anything.
-2. Run `git status` first and treat uncommitted changes as someone's work.
-3. Resume from the tracker's priority order — one finding at a time. Never redo a fix the tracker records as tested or deployed.
-4. Update the tracker immediately after each implementation (status, files, tests actually run, remaining work).
-5. Keep finding IDs, accepted risks and recorded decisions intact; never renumber or drop entries.
-6. Claim `DEPLOYED_UNVERIFIED` only with deploy-run evidence, and `VERIFIED_IN_PRODUCTION` only with production evidence supplied by the owner.
-
-While remediation work is in flight, these hold until the user explicitly approves each step separately — approval of one step never extends to the next:
-- Never stage, commit, push or deploy; pushing `main` auto-deploys to Hostinger and migrates production. Never access production or modify `deploy.yml`.
-- Treat every uncommitted change as intentional. Never reset, revert, overwrite or `git stash`/`checkout` it, and never pop, drop or apply `stash@{0}`. When editing a file that already carries another task's uncommitted change, leave that change byte-for-byte intact.
-- Tests run on in-memory SQLite. Any MySQL test or migration runs only on a disposable `shoppydrive_test_*` database whose identity you verified first (`tests/SafeTestDatabase.php`, called from `TestCase::setUpTraits()`, refuses any non-SQLite connection whose effective database name — `DB_URL` included — lacks that prefix) — never the dev `ShoppyDrive` database (unless that migration was approved) or production.
-
-MySQL-only `*ConcurrencyRaceTest.php` files skip on SQLite and call controllers directly (including inside PHP heredoc subprocess scripts), so a green SQLite suite does not cover them — grep them for call sites whenever a controller/service signature changes. On MySQL, query-builder `sum()` returns a string; cast before strict comparisons. SQLite also ignores column sizes, so `tests/Feature/ValidationLimitsFitColumnsTest.php` (DISC-69) compares every validation max/min in `app/` with the MySQL size of the column it can be saved into (TEXT counted at 4 bytes per character); when it fails, lower the rule or widen the column in a migration, and add an exception only with its written reason.
+See the session protocol at the top for where tests may run. MySQL-only `*ConcurrencyRaceTest.php` files skip on SQLite and call controllers directly (including inside PHP heredoc subprocess scripts), so a green SQLite suite does not cover them — grep them for call sites whenever a controller/service signature changes. On MySQL, query-builder `sum()` returns a string; cast before strict comparisons. SQLite also ignores column sizes, so `tests/Feature/ValidationLimitsFitColumnsTest.php` (DISC-69) compares every validation max/min in `app/` with the MySQL size of the column it can be saved into (TEXT counted at 4 bytes per character); when it fails, lower the rule or widen the column in a migration, and add an exception only with its written reason.
 
 ## Common Commands
 
@@ -310,7 +299,7 @@ php artisan ziggy:generate
 - ZiniPay (hosted card gateway) is **retired** (BIZ-026): its callback/webhook routes, `PaymentController`, `ZiniPayWebhookController`, `ZiniPayService` and `OrderService` were removed. The `zinipay` `PaymentMethod` value stays so historical orders still display. The bKash/Nagad page's `payment.cancel` link now lives in `MobilePaymentController::cancel()`.
 - `MobilePaymentController` + `SmsParserService` — manual bKash/Nagad flow: the customer submits a transaction ID, and an SMS forwarded with the `sms_forwarder` token (`config/services.php`) is parsed against `SmsPattern` records to auto-verify.
 
-**Couriers.** Booking an order with Pathao or Steadfast goes only through `CourierSubmissionService` (COURIER-SEND-RACE-001, called from `Admin\OrderCourierController`): it locks the `Order` row and atomically claims the attempt — sendable status, no consignment yet, no other unresolved attempt — by inserting a `CourierSubmission` row with a unique `active_order_id` *before* calling the courier, so a double-click or retry can never book two consignments; the transaction commits before the network call, so no lock is held while waiting on it. An outcome that might have created a consignment anyway (timeout, dropped connection, 5xx, a crash mid-call) is recorded `UNKNOWN` and never retried automatically — only an admin reconciling it (`recordCourierConsignment`/`confirmCourierNotCreated`) can clear it — and while any submission is unresolved (`SUBMITTING`/`UNKNOWN`) the order can't be sent again to either courier, cancelled, or refunded. `PathaoCourierService` and `SteadfastCourierService` hold the actual courier credentials, in the `Setting` model (not `.env`). Map raw courier statuses to `OrderStatus` only in `CourierOrderStatusMapper` (`PATHAO_MAP`/`STEADFAST_MAP`). Its `sync()` treats `CANCELLED`/`REFUNDED` as terminal: late courier reports are recorded but never move status or `payment_status` — this is the single choke point for all call sites. Pathao syncs via scheduled `pathao:sync-statuses`; Steadfast via `SteadfastWebhookController`, which verifies HMAC-SHA256 `X-Signature` against the `steadfast_webhook_secret` Setting and fails closed (401) if unset. A mother-admin "confirmed lost" determination on a parcel (`OrderLostParcelService`, FSA-11, requires `CourierEvidenceChain::eligibility()` to already support it) only sets `lost_confirmed_at` — it never itself touches order status or issues a refund — so that the *next* cancel/refund through the existing, unchanged admin actions skips restocking goods that were never actually returned.
+**Couriers.** Booking an order with Pathao or Steadfast goes only through `CourierSubmissionService` (COURIER-SEND-RACE-001, called from `Admin\OrderCourierController`): it locks the `Order` row and atomically claims the attempt — sendable status, no consignment yet, no other unresolved attempt — by inserting a `CourierSubmission` row with a unique `active_order_id` *before* calling the courier, so a double-click or retry can never book two consignments; the transaction commits before the network call, so no lock is held while waiting on it. An outcome that might have created a consignment anyway (timeout, dropped connection, 5xx, a crash mid-call) is recorded `UNKNOWN` and never retried automatically — only an admin reconciling it (`recordCourierConsignment`/`confirmCourierNotCreated`) can clear it — and while any submission is unresolved (`SUBMITTING`/`UNKNOWN`) the order can't be sent again to either courier, cancelled, or refunded. `PathaoCourierService` and `SteadfastCourierService` hold the actual courier credentials, in the `Setting` model (not `.env`). Map raw courier statuses to `OrderStatus` only in `CourierOrderStatusMapper` (`PATHAO_MAP`/`STEADFAST_MAP`). Its `sync()` treats `CANCELLED`/`REFUNDED` as terminal: late courier reports are recorded but never move status or `payment_status` — this is the single choke point for all call sites. Pathao syncs via scheduled `pathao:sync-statuses`; Steadfast via `SteadfastWebhookController` plus the scheduled `steadfast:sync-statuses` poll (every 30 min); the webhook verifies HMAC-SHA256 `X-Signature` against the `steadfast_webhook_secret` Setting and fails closed (401) if unset. A mother-admin "confirmed lost" determination on a parcel (`OrderLostParcelService`, FSA-11, requires `CourierEvidenceChain::eligibility()` to already support it) only sets `lost_confirmed_at` — it never itself touches order status or issues a refund — so that the *next* cancel/refund through the existing, unchanged admin actions skips restocking goods that were never actually returned.
 
 **Shipping and tax.** `App\Services\ShippingCostCalculator` (MED-10) is the single shipping-cost rule shared by cart checkout, the landing-page single-product checkout, and admin manual order pricing (`ManualOrderPricing`) — previously three independently-maintained copies. All three apply the same three steps: the free-delivery threshold from `HomepageSetting` (`announcement_bar`), then per-product `Product::free_delivery` or intact free-delivery bundles, then the admin-configurable `Setting::shippingRateFor($state, $city)` as a fallback — also used directly by `HandleInertiaRequests` for shared props. Only cart checkout can contain a bundle, so only it may award free delivery through `BundleService::itemQualifiesForFreeDelivery()`, exposed as its own method rather than a flag so the other two call sites can't reach it by mistake. Tax is hardcoded to `0`. `ShippingZone`/`ShippingMethod`/`ShippingRate`/`TaxRate` are unwired scaffolding.
 
@@ -336,7 +325,7 @@ php artisan ziggy:generate
 
 **Homepage merchandising.** `HomepageSetting` keyed by `section_key` (`announcement_bar`, `hero_slider`, `flash_sale`, `featured_products`, `new_arrivals`, `best_sellers`, `brands`, …) with a `metadata` JSON column; `Admin\HomepageController` special-cases each section plus `reorder`. `HeroSlide` and `PromotionalBanner` have their own admin controllers.
 
-**Scheduler** (`routes/console.php` — matched the file as of `2854d62`; re-check it before relying on this list): `pathao:sync-statuses` (every 15 min), `rewards:grant-due` (daily 01:00 Asia/Dhaka), `cart:remind-abandoned` (hourly), `pending-checkouts:prune` (daily 02:00 Asia/Dhaka), `newsletter:prune-attachments` (daily 03:00 Asia/Dhaka), `data:prune` (daily 03:30 Asia/Dhaka), `cache:prune-expired` (hourly — DB-004, split out of `data:prune` since rate-limit cache rows expire within minutes, not days), `queue:prune-failed --hours=720` (daily 03:40), `queue:prune-batches ... --hours=720` (daily 03:45), `activitylog:clean --force` (daily 03:50), `logs:trim` (daily 03:55 Asia/Dhaka — DISC-44: production logs to one `storage/logs/laravel.log` at info level, no daily files; this keeps the newest 10 MB in place once it passes 20 MB, never deleting the file), `sitemap:generate` (daily 04:00), `steadfast:sync-statuses` (every 30 min), `meta:dispatch-pending` (every 10 min — Meta Conversions API outbox sweeper), the System Health heartbeats `health:schedule-check-heartbeat`/`health:queue-check-heartbeat` (every minute), `app:drain-queue` (every minute, after every task that queues jobs so they go out in the same run; Hostinger can't keep a `queue:work` daemon alive, so `DrainQueueCommand` runs each job in its own short-lived `queue:work --once` child process, `--timeout` 45s kept below the queue's 90s `retry_after`, and works the `default` queue before the paced `newsletter` queue), and `health:check` (every minute, the only task after the drain so it sees that run's queue heartbeat; DISC-37, see System Health below). Every `withoutOverlapping()` call passes `false` as its second argument; see the comment at the top of `routes/console.php` for why (Hostinger's `pcntl_signal()` is disabled).
+**Scheduler** (`routes/console.php` — matched the file as of `0e4751b`; re-check it before relying on this list): `pathao:sync-statuses` (every 15 min), `rewards:grant-due` (daily 01:00 Asia/Dhaka), `cart:remind-abandoned` (hourly), `pending-checkouts:prune` (daily 02:00 Asia/Dhaka), `newsletter:prune-attachments` (daily 03:00 Asia/Dhaka), `data:prune` (daily 03:30 Asia/Dhaka), `cache:prune-expired` (hourly — DB-004, split out of `data:prune` since rate-limit cache rows expire within minutes, not days), `queue:prune-failed --hours=720` (daily 03:40), `queue:prune-batches ... --hours=720` (daily 03:45), `activitylog:clean --force` (daily 03:50), `logs:trim` (daily 03:55 Asia/Dhaka — DISC-44: production logs to one `storage/logs/laravel.log` at info level, no daily files; this keeps the newest 10 MB in place once it passes 20 MB, never deleting the file), `sitemap:generate` (daily 04:00), `steadfast:sync-statuses` (every 30 min), `meta:dispatch-pending` (every 10 min — Meta Conversions API outbox sweeper), the System Health heartbeats `health:schedule-check-heartbeat`/`health:queue-check-heartbeat` (every minute), `app:drain-queue` (every minute, after every task that queues jobs so they go out in the same run; Hostinger can't keep a `queue:work` daemon alive, so `DrainQueueCommand` runs each job in its own short-lived `queue:work --once` child process, `--timeout` 45s kept below the queue's 90s `retry_after`, and works the `default` queue before the paced `newsletter` queue), and `health:check` (every minute, the only task after the drain so it sees that run's queue heartbeat; DISC-37, see System Health below). Every `withoutOverlapping()` call passes `false` as its second argument; see the comment at the top of `routes/console.php` for why (Hostinger's `pcntl_signal()` is disabled).
 
 **System Health (DISC-37).** `spatie/laravel-health` checks (database, disk via PHP's own functions — `App\Support\Health\DiskSpaceCheck`, since shared hosting may block `df` — debug mode, environment, scheduler, queue, cache, optimized app, database size) are registered in `AppServiceProvider::configureHealthChecks()` and run every minute; results go to `storage/app/private/health.json`, a failure emails the mother admin at most hourly (`MotherAdminHealthNotifiable`), and Admin › System Health (`SystemHealthController`, `admin.mother`) shows them. The scheduler/queue heartbeats use the `database` cache store so deploy's `cache:clear` never looks like an outage. The package's own result routes are never registered — keep `oh_dear_endpoint` disabled. Horizon and Pulse were deliberately not added (no Redis or long-running processes on Hostinger).
 
