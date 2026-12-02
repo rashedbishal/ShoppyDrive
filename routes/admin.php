@@ -280,6 +280,10 @@ Route::middleware(['redirect-customer-from-admin', 'admin', 'admin.session', 'hi
     // see AdminSections's docblock. AdminController enforces its own
     // mother-only / self-only rules exactly as before this feature.
     Route::resource('admins', AdminController::class)->except(['show']);
+    // DISC-109: sign one phone out of the CMS app (same self/mother rule as editing).
+    Route::delete('admins/{admin}/app-logins/{token}', [AdminController::class, 'revokeAppLogin'])
+        ->whereNumber('token')
+        ->name('admins.app-logins.destroy');
 
     // Clearing the log is deliberately NOT part of the permission matrix
     // (AuditTrailController hardcodes mother-only) — only viewing is gated.

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AdminApp\AuthController as AdminAppAuthController;
 use App\Http\Controllers\CspReportController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SmsTestController;
@@ -20,3 +21,14 @@ Route::post('/sms/receive', [SmsTestController::class, 'receive'])->middleware('
 // OPS-005: liveness-only heartbeat from the same phone, pinged every 1-2
 // minutes regardless of SMS traffic (see SmsForwarderHeartbeat).
 Route::post('/sms/heartbeat', [SmsTestController::class, 'heartbeat'])->middleware('throttle:sms-forwarder-heartbeat');
+
+// DISC-109: the native CMS app's login. Its token then opens the normal CMS
+// pages (AuthenticateAdminAppToken). Same rate limit as the website's admin login.
+Route::prefix('admin/v1')->name('api.admin.v1.')->group(function (): void {
+    Route::post('/login', [AdminAppAuthController::class, 'login'])->middleware('throttle:admin-login')->name('login');
+
+    Route::middleware('auth:sanctum')->group(function (): void {
+        Route::post('/logout', [AdminAppAuthController::class, 'logout'])->name('logout');
+        Route::get('/me', [AdminAppAuthController::class, 'me'])->name('me');
+    });
+});

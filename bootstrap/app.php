@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuthenticateAdminAppToken;
 use App\Http\Middleware\AuthenticateAdminSession;
 use App\Http\Middleware\BlockBlockedIp;
 use App\Http\Middleware\CaptureTrafficSource;
@@ -114,6 +115,9 @@ return Application::configure(basePath: dirname(__DIR__))
             RedirectToCanonicalDomain::class,
             RedirectToHttps::class,
             BlockBlockedIp::class,
+            // DISC-109: before the session starts, so a CMS app request
+            // (bearer token) runs on a throwaway session and never a cookie.
+            AuthenticateAdminAppToken::class,
         ]);
 
         $middleware->web(append: [

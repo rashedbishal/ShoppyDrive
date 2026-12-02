@@ -1,5 +1,5 @@
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { Shield } from 'lucide-react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Shield, Smartphone } from 'lucide-react';
 import { PermissionMatrix } from '@/components/admin/PermissionMatrix';
 import PasswordRequirements from '@/components/password-requirements';
 import { Button } from '@/components/ui/button';
@@ -31,12 +31,25 @@ type CurrentAdmin = {
     is_mother: boolean;
 };
 
+/** DISC-109: one phone signed in to the CMS app as this admin. */
+type AppLogin = {
+    id: number;
+    device: string;
+    last_used: string | null;
+    signed_in: string | null;
+};
+
 type Props = {
     adminUser: AdminUser;
     sectionCatalog: SectionGroup[];
+    appLogins: AppLogin[];
 };
 
-export default function AdminEdit({ adminUser, sectionCatalog }: Props) {
+export default function AdminEdit({
+    adminUser,
+    sectionCatalog,
+    appLogins,
+}: Props) {
     const { props } = usePage<any>();
     const currentAdmin = props.auth.admin as CurrentAdmin;
     const passwordRequirements = props.password_requirements as string[];
@@ -291,6 +304,68 @@ export default function AdminEdit({ adminUser, sectionCatalog }: Props) {
                         </Link>
                     </div>
                 </form>
+
+                <Card className="mt-4 shadow-sm">
+                    <CardHeader className="border-b border-slate-100">
+                        <CardTitle className="text-sm font-semibold text-slate-700">
+                            CMS App Logins
+                        </CardTitle>
+                        <p className="text-xs text-slate-600">
+                            Phones signed in to the ShoppyDrive CMS app as this
+                            admin. Sign out a phone that is lost or no longer
+                            used. Changing the password signs out every phone.
+                        </p>
+                    </CardHeader>
+                    <CardContent className="pt-3">
+                        {appLogins.length === 0 ? (
+                            <p className="text-sm text-slate-600">
+                                No phones are signed in to the app.
+                            </p>
+                        ) : (
+                            <ul className="divide-y divide-slate-100">
+                                {appLogins.map((login) => (
+                                    <li
+                                        key={login.id}
+                                        className="flex items-center justify-between gap-3 py-2.5"
+                                    >
+                                        <div className="flex min-w-0 items-center gap-3">
+                                            <Smartphone className="size-4 shrink-0 text-slate-500" />
+                                            <div className="min-w-0">
+                                                <p className="truncate text-sm font-medium text-slate-800">
+                                                    {login.device}
+                                                </p>
+                                                <p className="text-xs text-slate-600">
+                                                    {login.last_used
+                                                        ? `Last used ${login.last_used}`
+                                                        : `Signed in ${login.signed_in ?? ''}`}
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() =>
+                                                router.delete(
+                                                    route(
+                                                        'admin.admins.app-logins.destroy',
+                                                        {
+                                                            admin: adminUser.id,
+                                                            token: login.id,
+                                                        },
+                                                    ),
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                        >
+                                            Sign out
+                                        </Button>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    </CardContent>
+                </Card>
             </RouteModal>
         </>
     );

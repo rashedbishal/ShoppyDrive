@@ -68,7 +68,42 @@ class AdminController extends Controller
             'password_requirements' => PasswordPolicy::adminRequirements(),
             'adminUser' => $admin->only(['id', 'name', 'email', 'is_mother', 'permissions']),
             'sectionCatalog' => AdminSections::grouped(),
+            // DISC-109: phones signed in to the CMS app as this admin.
+            'appLogins' => $admin->tokens()
+                ->orderByDesc('last_used_at')
+                ->orderByDesc('created_at')
+                ->get(['id', 'name', 'last_used_at', 'created_at'])
+                ->map(fn ($token): array => [
+                    'id' => $token->id,
+                    'device' => $token->name,
+                    'last_used' => $token->last_used_at?->timezone('Asia/Dhaka')->format('j M Y, g:i A'),
+                    'signed_in' => $token->created_at?->timezone('Asia/Dhaka')->format('j M Y, g:i A'),
+                ])
+                ->all(),
         ]);
+    }
+
+    /**
+     * DISC-109: signs one phone out of the CMS app. Same rule as editing the
+     * account: an admin may sign out their own phones, the mother admin may
+     * sign out anyone's, and only the mother herself may sign out hers.
+     */
+    public function revokeAppLogin(Admin $admin, int $token): RedirectResponse
+    {
+        $this->authorizeManageTarget($admin);
+
+        $appLogin = $admin->tokens()->whereKey($token)->firstOrFail();
+        $appLogin->delete();
+
+        $currentAdmin = Auth::guard('admin')->user();
+
+        activity('admin')
+            ->causedBy($currentAdmin)
+            ->performedOn($admin)
+            ->event('app_logout')
+            ->log("Admin {$currentAdmin->name} signed {$admin->name} ({$admin->email}) out of the CMS app on {$appLogin->name}.");
+
+        return back()->with('success', "Signed out of the CMS app on {$appLogin->name}.");
     }
 
     public function update(Request $request, Admin $admin): RedirectResponse
@@ -122,6 +157,7 @@ class AdminController extends Controller
 
         if ($admin->wasChanged('password')) {
             $admin->logPasswordChange();
+            $admin->revokeAppLogins();
 
             // SEC-005: a stolen or shared-computer session kept working
             // after a password change, including via a remember-me cookie.

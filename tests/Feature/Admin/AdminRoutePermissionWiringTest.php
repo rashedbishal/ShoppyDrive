@@ -92,6 +92,12 @@ const LOW05_EXEMPT_ADMIN_ROUTES = [
     'admin.admins.edit',
     'admin.admins.update',
     'admin.admins.destroy',
+    // DISC-109: signing a phone out of the CMS app belongs to the same
+    // account-management family and is enforced the same way, inside
+    // AdminController::revokeAppLogin() via authorizeManageTarget() (self, or
+    // the mother for anyone; never the mother's by others) — covered by
+    // AdminAppApiTest's "signing out a phone follows the same rule" test.
+    'admin.admins.app-logins.destroy',
 
     // Clearing the audit trail is hardcoded mother-only via the stricter
     // `admin.mother` route middleware, not the section-permission system —

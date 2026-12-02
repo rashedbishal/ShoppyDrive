@@ -7,13 +7,14 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\Traits\LogsActivity;
 
 class Admin extends Authenticatable
 {
-    use LogsActivity, Notifiable;
+    use HasApiTokens, LogsActivity, Notifiable;
 
     /** The only attributes ever written to the Audit Trail. */
     private const AUDITED_ATTRIBUTES = ['name', 'email', 'is_mother', 'permissions'];
@@ -88,6 +89,28 @@ class Admin extends Authenticatable
             ->performedOn($this)
             ->event('password_changed')
             ->log("Admin password changed: {$this->auditLabel()}");
+    }
+
+    /**
+     * DISC-109: signs this admin out of the CMS app on every phone. Called
+     * wherever a person changes the password (the same places that call
+     * logPasswordChange()), so a changed password ends app logins just as it
+     * ends browser sessions.
+     */
+    public function revokeAppLogins(): void
+    {
+        $this->tokens()->delete();
+    }
+
+    /**
+     * DISC-109: app logins are linked by type and id, not a foreign key, so
+     * deleting an admin removes their logins here.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (Admin $admin): void {
+            $admin->tokens()->delete();
+        });
     }
 
     private function auditLabel(): string

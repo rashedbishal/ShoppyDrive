@@ -34,12 +34,14 @@ class DatabaseBackupFormat
     /**
      * Temporary or framework-owned: restoring these would bring back old
      * logins and half-finished jobs, and `migrations` describes the code
-     * rather than the shop's data.
+     * rather than the shop's data. `personal_access_tokens` holds the CMS
+     * app's logins (DISC-109): like `sessions`, restoring it could bring back
+     * a phone that was signed out.
      *
      * @var list<string>
      */
     public const array EXCLUDED_TABLES = [
-        'cache', 'cache_locks', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'password_reset_tokens', 'sessions',
+        'cache', 'cache_locks', 'failed_jobs', 'job_batches', 'jobs', 'migrations', 'password_reset_tokens', 'personal_access_tokens', 'sessions',
     ];
 
     /**
