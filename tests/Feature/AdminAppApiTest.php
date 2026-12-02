@@ -132,14 +132,15 @@ test('the CMS\'s own section permissions still apply to the app', function () {
         ->assertForbidden();
 });
 
-test('only viewing Dashboard and Orders is open to the app for now', function () {
+test('only Dashboard and Orders, and approved actions, are open to the app', function () {
     $headers = appTokenHeaders(createMotherAdmin());
 
     $this->get('/admin/products', $headers)
         ->assertForbidden()
         ->assertJsonPath('message', 'This section is not available in the app yet.');
 
-    $this->put('/admin/dashboard/target', ['monthly_target' => 1000], $headers)
+    // DISC-110 opened the approved actions; anything outside that list is still refused.
+    $this->post(route('admin.products.store'), [], $headers)
         ->assertForbidden()
         ->assertJsonPath('message', 'This action is not available in the app yet.');
 });

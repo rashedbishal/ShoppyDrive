@@ -6,35 +6,68 @@ namespace App\Http\Middleware;
 
 use App\Models\Admin;
 use Closure;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\ViewErrorBag;
+use Inertia\Inertia;
 use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * DISC-109: lets the native CMS app read CMS pages with its app token
- * (Authorization: Bearer …) instead of the browser's login cookie, and get
- * each page's data the way the CMS's own screens do (an Inertia JSON page),
- * so the app shows exactly what the CMS shows, from the CMS's own code. All
- * of the CMS's usual checks still run afterwards (`admin`, `admin.can:…`,
- * `admin.mother`), against the admin the token belongs to.
+ * DISC-109/DISC-110: lets the native CMS app use CMS pages with its app token
+ * (Authorization: Bearer …) instead of the browser's login cookie. Reading a
+ * page returns that page's data the way the CMS's own screens get it (an
+ * Inertia JSON page); an approved action runs the CMS's own controller and
+ * returns its result as JSON (the message it would have flashed, where it
+ * would have redirected, or its form errors). All of the CMS's usual checks
+ * still run (`admin`, `admin.can:…`, `admin.mother`, password gates, rate
+ * limits), against the admin the token belongs to.
  *
  * Only requests that carry a bearer token are touched; a browser never
  * sends one to /admin, so the website itself is unaffected. A wrong token is
  * refused outright rather than falling back to a cookie.
  *
- * DISC-109 scope (owner approval 2026-12-02): viewing only, and only the
- * Dashboard and Orders pages. Anything else answers 403 until a later
- * finding is approved for it.
+ * Scope (owner approvals 2026-12-02): DISC-109 reading the Dashboard and
+ * Orders pages; DISC-110 the order, dashboard-target and block-IP actions
+ * listed in ALLOWED_ACTIONS. Anything else answers 403 until a later finding
+ * is approved for it.
  */
 class AuthenticateAdminAppToken
 {
-    /** Pages the app may read during DISC-109 (request paths, `$request->is()` patterns). */
+    /** Request attribute holding the app's admin; PreventRequestForgeryUnlessAppToken reads it. */
+    public const string ATTRIBUTE = 'admin_app_admin';
+
+    /** Pages the app may read (request paths, `$request->is()` patterns). */
     public const array ALLOWED_PATHS = [
         'admin/dashboard',
         'admin/dashboard/*',
         'admin/orders',
         'admin/orders/*',
+    ];
+
+    /**
+     * DISC-110: actions the app may perform (route names). Trashed and
+     * incomplete orders (restore, permanent delete, convert) are not here yet.
+     */
+    public const array ALLOWED_ACTIONS = [
+        'admin.orders.store',
+        'admin.orders.cancel',
+        'admin.orders.markRefunded',
+        'admin.orders.updateShippingAddress',
+        'admin.orders.destroy',
+        'admin.orders.pathao.send',
+        'admin.orders.steadfast.send',
+        'admin.orders.pathao.refresh',
+        'admin.orders.steadfast.refresh',
+        'admin.orders.courier.recordConsignment',
+        'admin.orders.courier.confirmNotCreated',
+        'admin.orders.courier.confirmReturnedConsignment',
+        'admin.orders.deliveryVerifications.store',
+        'admin.orders.confirmLostParcel',
+        'admin.dashboard.target',
+        'admin.blocked-ips.store',
     ];
 
     /** How often a token's "last used" time is written, so every page view isn't a database write. */
@@ -58,11 +91,13 @@ class AuthenticateAdminAppToken
             return response()->json(['message' => 'Your app login has ended. Please log in again.'], 401);
         }
 
-        if (! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
+        $reading = $request->isMethod('GET') || $request->isMethod('HEAD');
+
+        if (! $reading && ! in_array($request->route()?->getName(), self::ALLOWED_ACTIONS, true)) {
             return response()->json(['message' => 'This action is not available in the app yet.'], 403);
         }
 
-        if (! $request->is(...self::ALLOWED_PATHS)) {
+        if ($reading && ! $request->is(...self::ALLOWED_PATHS)) {
             return response()->json(['message' => 'This section is not available in the app yet.'], 403);
         }
 
@@ -70,17 +105,69 @@ class AuthenticateAdminAppToken
             $token->forceFill(['last_used_at' => now()])->save();
         }
 
-        // For this request only: never a browser session, never a cookie.
+        // For this request only: never a browser session, never a cookie. The
+        // in-memory session must be the one every part of the request uses —
+        // StartSession (the manager's default driver), the redirector that
+        // back()->with() flashes into, and the URL generator — or an action's
+        // flashed message would land in a different session than the one
+        // actionResult() reads. (Tests run on the array driver already, so
+        // only a real request shows the difference.)
         Auth::guard('admin')->setUser($admin->withAccessToken($token));
         config(['session.driver' => 'array']);
+        $store = app('session')->driver('array');
+        app()->instance('session.store', $store);
+        app('redirect')->setSession($store);
+        app('url')->setSessionResolver(fn () => $store);
+        $request->attributes->set(self::ATTRIBUTE, $admin);
 
-        // Ask for the page's data as the CMS's own screens do (Inertia's JSON
-        // page), always at the current asset version so it's never refused
-        // as out of date.
+        // Ask the way the CMS's own screens do (Inertia), always at the
+        // current asset version so it's never refused as out of date; errors
+        // come back as JSON rather than a redirect.
         $request->headers->set('X-Inertia', 'true');
         $request->headers->set('X-Requested-With', 'XMLHttpRequest');
         $request->headers->set('X-Inertia-Version', (string) app(HandleInertiaRequests::class)->version($request));
+        $request->headers->set('Accept', 'application/json');
 
-        return $next($request);
+        $response = $next($request);
+
+        return $reading ? $response : $this->actionResult($request, $response);
+    }
+
+    /**
+     * Turns an action's redirect into JSON: the messages it flashed (success,
+     * error, info and the toast), where it redirected, and any errors it put
+     * on the form — so the app shows exactly what the CMS would.
+     */
+    private function actionResult(Request $request, Response $response): Response
+    {
+        if (! $response instanceof RedirectResponse || ! $request->hasSession()) {
+            return $response;
+        }
+
+        $session = $request->session();
+        $errorBag = $session->get('errors');
+        $errors = $errorBag instanceof ViewErrorBag
+            ? collect($errorBag->getBag('default')->messages())->map(fn (array $messages): string => (string) ($messages[0] ?? ''))->all()
+            : [];
+
+        $body = [
+            'redirect' => $response->getTargetUrl(),
+            'flash' => array_filter([
+                'success' => $session->get('success'),
+                'error' => $session->get('error'),
+                'info' => $session->get('info'),
+                'toast' => Inertia::getFlashed($request)['toast'] ?? null,
+            ], fn (mixed $value): bool => $value !== null),
+        ];
+
+        if ($errors !== []) {
+            return new JsonResponse([
+                'message' => (string) (reset($errors) ?: 'Please check the form.'),
+                'errors' => $errors,
+                ...$body,
+            ], 422);
+        }
+
+        return new JsonResponse($body);
     }
 }

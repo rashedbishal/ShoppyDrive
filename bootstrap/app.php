@@ -14,6 +14,7 @@ use App\Http\Middleware\EnsureMotherAdmin;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\HidePrivatePagesFromSearchEngines;
+use App\Http\Middleware\PreventRequestForgeryUnlessAppToken;
 use App\Http\Middleware\RedirectAdminToDashboard;
 use App\Http\Middleware\RedirectCustomerFromAdmin;
 use App\Http\Middleware\RedirectToCanonicalDomain;
@@ -28,6 +29,7 @@ use App\Http\Middleware\TrackDailyVisit;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 
@@ -118,6 +120,12 @@ return Application::configure(basePath: dirname(__DIR__))
             // DISC-109: before the session starts, so a CMS app request
             // (bearer token) runs on a throwaway session and never a cookie.
             AuthenticateAdminAppToken::class,
+        ]);
+
+        // DISC-110: the CSRF check, skipped only for a request already
+        // authenticated by the native CMS app's bearer token.
+        $middleware->web(replace: [
+            PreventRequestForgery::class => PreventRequestForgeryUnlessAppToken::class,
         ]);
 
         $middleware->web(append: [
