@@ -150,9 +150,9 @@ test('actions outside the approved list stay closed to the app', function (strin
         ->assertForbidden()
         ->assertJsonPath('message', 'This action is not available in the app yet.');
 })->with([
-    // DISC-111 opened restore and permanent delete, DISC-114 coupons, DISC-115 flash sales, DISC-116 bundles, DISC-117 categories, DISC-118 sub-categories, DISC-119 brands; these are still closed.
+    // DISC-111 opened restore and permanent delete, DISC-114 coupons, DISC-115 flash sales, DISC-116 bundles, DISC-117 categories, DISC-118 sub-categories, DISC-119 brands, DISC-120 attributes; these are still closed.
     'create a product' => ['POST', fn () => route('admin.products.store')],
-    'create an attribute' => ['POST', fn () => route('admin.attributes.store')],
+    'add a homepage slide' => ['POST', fn () => route('admin.hero-slides.store')],
     'update settings' => ['PUT', fn () => route('admin.settings.update')],
 ]);
 

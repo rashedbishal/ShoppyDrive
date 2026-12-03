@@ -83,10 +83,12 @@ class AuthenticateAdminAppToken
         // DISC-119: brands (list, add/edit forms).
         'admin/brands',
         'admin/brands/*',
+        // DISC-120: attributes and their values (one page).
+        'admin/attributes',
     ];
 
     /**
-     * DISC-110 to DISC-119: actions the app may perform (route names).
+     * DISC-110 to DISC-120: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -159,6 +161,14 @@ class AuthenticateAdminAppToken
         'admin.brands.destroy',
         'admin.brands.destroyMany',
         'admin.brands.updateStatusMany',
+        // DISC-120: attributes and attribute values.
+        'admin.attributes.store',
+        'admin.attributes.update',
+        'admin.attributes.destroy',
+        'admin.attribute-values.store',
+        'admin.attribute-values.update',
+        'admin.attribute-values.destroy',
+        'admin.attribute-values.reorder',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
