@@ -77,10 +77,13 @@ class AuthenticateAdminAppToken
         // DISC-117: categories (list, add/edit forms).
         'admin/categories',
         'admin/categories/*',
+        // DISC-118: sub-categories (list, add/edit forms).
+        'admin/sub-categories',
+        'admin/sub-categories/*',
     ];
 
     /**
-     * DISC-110 to DISC-117: actions the app may perform (route names).
+     * DISC-110 to DISC-118: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -141,6 +144,12 @@ class AuthenticateAdminAppToken
         'admin.categories.destroyMany',
         'admin.categories.updateStatusMany',
         'admin.categories.reorder',
+        // DISC-118: sub-categories.
+        'admin.sub-categories.store',
+        'admin.sub-categories.update',
+        'admin.sub-categories.destroy',
+        'admin.sub-categories.destroyMany',
+        'admin.sub-categories.updateStatusMany',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
