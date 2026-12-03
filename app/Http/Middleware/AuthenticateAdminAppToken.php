@@ -74,10 +74,13 @@ class AuthenticateAdminAppToken
         // DISC-116: product bundles (list, add/edit forms, product search).
         'admin/product-bundles',
         'admin/product-bundles/*',
+        // DISC-117: categories (list, add/edit forms).
+        'admin/categories',
+        'admin/categories/*',
     ];
 
     /**
-     * DISC-110 to DISC-116: actions the app may perform (route names).
+     * DISC-110 to DISC-117: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -131,6 +134,13 @@ class AuthenticateAdminAppToken
         'admin.product-bundles.destroy',
         'admin.product-bundles.destroyMany',
         'admin.product-bundles.updateStatusMany',
+        // DISC-117: categories.
+        'admin.categories.store',
+        'admin.categories.update',
+        'admin.categories.destroy',
+        'admin.categories.destroyMany',
+        'admin.categories.updateStatusMany',
+        'admin.categories.reorder',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
