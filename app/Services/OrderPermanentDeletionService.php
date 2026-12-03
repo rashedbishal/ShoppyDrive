@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Exceptions\PermanentDeletionRefusedException;
+use App\Http\Middleware\AuthenticateAdminAppToken;
 use App\Models\Admin;
 use App\Models\InventoryLog;
 use App\Models\Order;
@@ -12,6 +13,7 @@ use App\Models\OrderDeletionAudit;
 use App\Support\MotherPasswordGate;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -20,7 +22,10 @@ use Illuminate\Support\Facades\DB;
  *
  *  1. confirm(): password checked (Hash::check via MotherPasswordGate); on success a session
  *     marker is stored, bound to this order id and this admin id, valid for
- *     MARKER_TTL_SECONDS.
+ *     MARKER_TTL_SECONDS. DISC-111: a request from the native CMS app has no
+ *     browser session, so its marker is kept in the database cache instead,
+ *     keyed by that app login (token), with the same contents, lifetime and
+ *     checks, and taken under a lock so it stays single-use.
  *  2. delete(): the marker is pulled (so it is single-use and invalidated on
  *     every outcome), must match the same order and admin and be unexpired;
  *     the password is checked again and the exact order number must be
@@ -44,7 +49,7 @@ class OrderPermanentDeletionService
     public function confirm(Request $request, Admin $admin, Order $order, string $password): void
     {
         $this->assertMother($admin);
-        $request->session()->forget(self::SESSION_KEY);
+        $this->forgetMarker($request);
         $this->refuseWhileLocked($request, $admin, $order, 'confirm');
 
         if (! MotherPasswordGate::verify($admin, $password)) {
@@ -61,7 +66,7 @@ class OrderPermanentDeletionService
             throw new PermanentDeletionRefusedException($this->refusalMessage($reasons), 'order');
         }
 
-        $request->session()->put(self::SESSION_KEY, [
+        $this->putMarker($request, [
             'order_id' => $order->id,
             'admin_id' => $admin->id,
             'expires_at' => now()->addSeconds(self::MARKER_TTL_SECONDS)->getTimestamp(),
@@ -79,8 +84,9 @@ class OrderPermanentDeletionService
 
         // Pulled, not read: whatever happens next, this marker is spent.
         // (The routes use session blocking, so two concurrent requests
-        // can't both read it before it is removed.)
-        $marker = $request->session()->pull(self::SESSION_KEY);
+        // can't both read it before it is removed; an app marker is pulled
+        // under a cache lock for the same reason.)
+        $marker = $this->pullMarker($request);
         $this->refuseWhileLocked($request, $admin, $order, 'delete');
         $markerProblem = match (true) {
             ! is_array($marker) => 'missing',
@@ -148,7 +154,7 @@ class OrderPermanentDeletionService
      */
     public function pendingConfirmation(Request $request, Admin $admin): ?array
     {
-        $marker = $request->session()->get(self::SESSION_KEY);
+        $marker = $this->getMarker($request);
 
         if (! is_array($marker) || (int) ($marker['admin_id'] ?? 0) !== $admin->id || (int) ($marker['expires_at'] ?? 0) < now()->getTimestamp()) {
             return null;
@@ -162,8 +168,70 @@ class OrderPermanentDeletionService
      */
     public function recordRateLimited(Request $request, Admin $admin, Order $order, string $step): void
     {
-        $request->session()->forget(self::SESSION_KEY);
+        $this->forgetMarker($request);
         $this->audit($request, $admin, $order, $step, 'rate_limited');
+    }
+
+    /**
+     * DISC-111: where this request's marker lives — the browser session, or,
+     * for the native CMS app (no session), the database cache keyed by that
+     * app login. Null for the session.
+     */
+    private function appMarkerKey(Request $request): ?string
+    {
+        $token = AuthenticateAdminAppToken::tokenFor($request);
+
+        return $token === null ? null : self::SESSION_KEY.':app-token:'.$token->id;
+    }
+
+    /**
+     * @param  array{order_id: int, admin_id: int, expires_at: int}  $marker
+     */
+    private function putMarker(Request $request, array $marker): void
+    {
+        $key = $this->appMarkerKey($request);
+
+        if ($key === null) {
+            $request->session()->put(self::SESSION_KEY, $marker);
+
+            return;
+        }
+
+        Cache::store('database')->put($key, $marker, self::MARKER_TTL_SECONDS);
+    }
+
+    private function getMarker(Request $request): mixed
+    {
+        $key = $this->appMarkerKey($request);
+
+        return $key === null ? $request->session()->get(self::SESSION_KEY) : Cache::store('database')->get($key);
+    }
+
+    /** Takes the marker so it can never be used twice. */
+    private function pullMarker(Request $request): mixed
+    {
+        $key = $this->appMarkerKey($request);
+
+        if ($key === null) {
+            return $request->session()->pull(self::SESSION_KEY);
+        }
+
+        $store = Cache::store('database');
+
+        return $store->lock($key.':lock', 10)->block(5, fn (): mixed => $store->pull($key));
+    }
+
+    private function forgetMarker(Request $request): void
+    {
+        $key = $this->appMarkerKey($request);
+
+        if ($key === null) {
+            $request->session()->forget(self::SESSION_KEY);
+
+            return;
+        }
+
+        Cache::store('database')->forget($key);
     }
 
     /**

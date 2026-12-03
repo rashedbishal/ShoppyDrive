@@ -29,9 +29,10 @@ use Symfony\Component\HttpFoundation\Response;
  * sends one to /admin, so the website itself is unaffected. A wrong token is
  * refused outright rather than falling back to a cookie.
  *
- * Scope (owner approvals 2026-12-02): DISC-109 reading the Dashboard and
- * Orders pages; DISC-110 the order, dashboard-target and block-IP actions
- * listed in ALLOWED_ACTIONS. Anything else answers 403 until a later finding
+ * Scope (owner approvals 2026-12-02/03): DISC-109 reading the Dashboard and
+ * Orders pages; DISC-110 the order, dashboard-target and block-IP actions;
+ * DISC-111 trashed and incomplete order actions — all listed in
+ * ALLOWED_ACTIONS. Anything else answers 403 until a later finding
  * is approved for it.
  */
 class AuthenticateAdminAppToken
@@ -39,17 +40,35 @@ class AuthenticateAdminAppToken
     /** Request attribute holding the app's admin; PreventRequestForgeryUnlessAppToken reads it. */
     public const string ATTRIBUTE = 'admin_app_admin';
 
+    /**
+     * DISC-111: the app login (Sanctum token) behind this request, when the
+     * request came from the native app; null for a browser request.
+     */
+    public static function tokenFor(Request $request): ?PersonalAccessToken
+    {
+        $admin = $request->attributes->get(self::ATTRIBUTE);
+        $token = $admin instanceof Admin ? $admin->currentAccessToken() : null;
+
+        return $token instanceof PersonalAccessToken ? $token : null;
+    }
+
     /** Pages the app may read (request paths, `$request->is()` patterns). */
     public const array ALLOWED_PATHS = [
         'admin/dashboard',
         'admin/dashboard/*',
         'admin/orders',
         'admin/orders/*',
+        // DISC-112: return requests.
+        'admin/returns',
+        // DISC-113: customers, reviews and contact messages.
+        'admin/customers',
+        'admin/customers/*',
+        'admin/reviews',
+        'admin/contact-messages',
     ];
 
     /**
-     * DISC-110: actions the app may perform (route names). Trashed and
-     * incomplete orders (restore, permanent delete, convert) are not here yet.
+     * DISC-110 to DISC-113: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -66,6 +85,25 @@ class AuthenticateAdminAppToken
         'admin.orders.courier.confirmReturnedConsignment',
         'admin.orders.deliveryVerifications.store',
         'admin.orders.confirmLostParcel',
+        // DISC-111: trashed and incomplete orders.
+        'admin.orders.restore',
+        'admin.orders.permanentDelete.confirm',
+        'admin.orders.forceDelete',
+        'admin.orders.incomplete.destroy',
+        'admin.orders.incomplete.destroyAll',
+        'admin.orders.incomplete.placeOrder',
+        // DISC-112: return requests.
+        'admin.returns.approve',
+        'admin.returns.reject',
+        'admin.returns.markRefunded',
+        // DISC-113: customers, reviews and contact messages.
+        'admin.customers.destroy',
+        'admin.customers.restore',
+        'admin.reviews.approve',
+        'admin.reviews.reject',
+        'admin.reviews.destroy',
+        'admin.contact-messages.destroy',
+        'admin.contact-messages.clear',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
@@ -145,10 +183,16 @@ class AuthenticateAdminAppToken
         }
 
         $session = $request->session();
+        // back()->withErrors() leaves a ViewErrorBag, but saving the session
+        // (StartSession, which has already run here) turns it into a plain
+        // array of bags, each {format, messages}; read either shape.
         $errorBag = $session->get('errors');
-        $errors = $errorBag instanceof ViewErrorBag
-            ? collect($errorBag->getBag('default')->messages())->map(fn (array $messages): string => (string) ($messages[0] ?? ''))->all()
-            : [];
+        $messages = match (true) {
+            $errorBag instanceof ViewErrorBag => $errorBag->getBag('default')->messages(),
+            is_array($errorBag) => (array) ($errorBag['default']['messages'] ?? []),
+            default => [],
+        };
+        $errors = collect($messages)->map(fn (mixed $list): string => (string) (is_array($list) ? ($list[0] ?? '') : $list))->all();
 
         $body = [
             'redirect' => $response->getTargetUrl(),

@@ -150,10 +150,10 @@ test('actions outside the approved list stay closed to the app', function (strin
         ->assertForbidden()
         ->assertJsonPath('message', 'This action is not available in the app yet.');
 })->with([
-    'restore a trashed order' => ['PATCH', fn (Order $order) => route('admin.orders.restore', $order)],
-    'confirm permanent delete' => ['POST', fn (Order $order) => route('admin.orders.permanentDelete.confirm', $order)],
-    'permanent delete' => ['DELETE', fn (Order $order) => route('admin.orders.forceDelete', $order)],
+    // DISC-111 opened restore and permanent delete; these are still closed.
     'create a product' => ['POST', fn () => route('admin.products.store')],
+    'create a coupon' => ['POST', fn () => route('admin.coupons.store')],
+    'update settings' => ['PUT', fn () => route('admin.settings.update')],
 ]);
 
 // ── The CSRF exemption itself (Laravel skips CSRF entirely while tests run) ──
