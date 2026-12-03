@@ -85,10 +85,12 @@ class AuthenticateAdminAppToken
         'admin/brands/*',
         // DISC-120: attributes and their values (one page).
         'admin/attributes',
+        // DISC-121: search keywords (one page).
+        'admin/popular-keywords',
     ];
 
     /**
-     * DISC-110 to DISC-120: actions the app may perform (route names).
+     * DISC-110 to DISC-121: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -169,6 +171,13 @@ class AuthenticateAdminAppToken
         'admin.attribute-values.update',
         'admin.attribute-values.destroy',
         'admin.attribute-values.reorder',
+        // DISC-121: search keywords.
+        'admin.popular-keywords.store',
+        'admin.popular-keywords.update',
+        'admin.popular-keywords.destroy',
+        'admin.popular-keywords.destroyMany',
+        'admin.popular-keywords.updateStatusMany',
+        'admin.popular-keywords.reorder',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
