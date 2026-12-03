@@ -65,10 +65,19 @@ class AuthenticateAdminAppToken
         'admin/customers/*',
         'admin/reviews',
         'admin/contact-messages',
+        // DISC-114: coupons (list, add/edit forms, product search for targeting).
+        'admin/coupons',
+        'admin/coupons/*',
+        // DISC-115: flash sales (list, add/edit forms, product search).
+        'admin/flash-sales',
+        'admin/flash-sales/*',
+        // DISC-116: product bundles (list, add/edit forms, product search).
+        'admin/product-bundles',
+        'admin/product-bundles/*',
     ];
 
     /**
-     * DISC-110 to DISC-113: actions the app may perform (route names).
+     * DISC-110 to DISC-116: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -104,6 +113,24 @@ class AuthenticateAdminAppToken
         'admin.reviews.destroy',
         'admin.contact-messages.destroy',
         'admin.contact-messages.clear',
+        // DISC-114: coupons.
+        'admin.coupons.store',
+        'admin.coupons.update',
+        'admin.coupons.destroy',
+        'admin.coupons.destroyMany',
+        'admin.coupons.updateStatusMany',
+        // DISC-115: flash sales.
+        'admin.flash-sales.store',
+        'admin.flash-sales.update',
+        'admin.flash-sales.destroy',
+        'admin.flash-sales.destroyMany',
+        'admin.flash-sales.updateStatusMany',
+        // DISC-116: product bundles.
+        'admin.product-bundles.store',
+        'admin.product-bundles.update',
+        'admin.product-bundles.destroy',
+        'admin.product-bundles.destroyMany',
+        'admin.product-bundles.updateStatusMany',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
