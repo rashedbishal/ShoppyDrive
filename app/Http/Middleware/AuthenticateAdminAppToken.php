@@ -93,6 +93,10 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-151: Blog (the list and each post's edit form; a new post's
+        // form needs no page data).
+        'admin/blogs',
+        'admin/blogs/*/edit',
         // DISC-150: Policy & Info Pages (the list and each page's edit form).
         'admin/pages',
         'admin/pages/*/edit',
@@ -166,7 +170,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-150: actions the app may perform (route names).
+     * DISC-110 to DISC-151: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -343,6 +347,13 @@ class AuthenticateAdminAppToken
         // with the editor, checked inside ContentImageController).
         'admin.pages.update',
         'admin.content-images.store',
+        // DISC-151: Blog — adding, saving and deleting a post, and the bulk
+        // publish/unpublish and delete (blog create / update / delete).
+        'admin.blogs.store',
+        'admin.blogs.update',
+        'admin.blogs.destroy',
+        'admin.blogs.updateStatusMany',
+        'admin.blogs.destroyMany',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
