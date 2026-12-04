@@ -103,10 +103,12 @@ class AuthenticateAdminAppToken
         'admin/settings/courier',
         'admin/settings/pathao/stores',
         'admin/settings/steadfast/balance',
+        // DISC-129: the Referral & Loyalty Program settings page.
+        'admin/settings/referral',
     ];
 
     /**
-     * DISC-110 to DISC-128: actions the app may perform (route names).
+     * DISC-110 to DISC-129: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
