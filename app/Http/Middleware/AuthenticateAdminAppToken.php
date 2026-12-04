@@ -93,6 +93,9 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-150: Policy & Info Pages (the list and each page's edit form).
+        'admin/pages',
+        'admin/pages/*/edit',
         // DISC-149: the Products list (search, filters and pages). Adding and
         // editing a product (admin/products/create, admin/products/*/edit)
         // stay website-only until the app has a rich-text editor.
@@ -163,7 +166,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-149: actions the app may perform (route names).
+     * DISC-110 to DISC-150: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -335,6 +338,11 @@ class AuthenticateAdminAppToken
         // products (products delete / update permissions).
         'admin.products.destroy',
         'admin.products.cry-baby.update-all',
+        // DISC-150: saving a policy/info page (pages update), and the shared
+        // rich-text editor's image upload (create or update on any section
+        // with the editor, checked inside ContentImageController).
+        'admin.pages.update',
+        'admin.content-images.store',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
