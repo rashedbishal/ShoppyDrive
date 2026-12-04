@@ -47,14 +47,9 @@ test('the app reads the products list with its search and filters', function () 
     $this->get(route('admin.products.index', ['category_id' => $mugs->id]), $headers)->assertOk()
         ->assertJsonPath('props.products.total', 1);
 
-    // Adding and editing stay on the website.
-    $product = Product::first();
-    $this->get(route('admin.products.create'), $headers)->assertForbidden()
-        ->assertJsonPath('message', 'This section is not available in the app yet.');
-    $this->get(route('admin.products.edit', $product), $headers)->assertForbidden()
-        ->assertJsonPath('message', 'This section is not available in the app yet.');
-    $this->put(route('admin.products.update', $product), [], $headers)->assertForbidden()
-        ->assertJsonPath('message', 'This action is not available in the app yet.');
+    // DISC-155 opened adding and editing (AdminAppProductFormTest); a
+    // view-only admin is still refused by the CMS's own permission.
+    $this->get(route('admin.products.create'), $headers)->assertForbidden();
 });
 
 test('the app deletes a product without orders and refuses one with orders', function () {

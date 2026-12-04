@@ -93,6 +93,11 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-155: adding and editing a product (the two forms, and the
+        // live stock the edit form re-reads every few seconds).
+        'admin/products/create',
+        'admin/products/*/edit',
+        'admin/products/*/stock-state',
         // DISC-154: Newsletter (the subscriber list and the compose page).
         'admin/newsletter',
         'admin/newsletter/compose',
@@ -181,7 +186,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-154: actions the app may perform (route names).
+     * DISC-110 to DISC-155: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -365,6 +370,10 @@ class AuthenticateAdminAppToken
         'admin.blogs.destroy',
         'admin.blogs.updateStatusMany',
         'admin.blogs.destroyMany',
+        // DISC-155: saving a new or edited product (products create /
+        // update; a stock change still needs the admin's password).
+        'admin.products.store',
+        'admin.products.update',
         // DISC-154: Newsletter — removing a subscriber (newsletter delete)
         // and queueing a send (newsletter create).
         'admin.newsletter.destroy',

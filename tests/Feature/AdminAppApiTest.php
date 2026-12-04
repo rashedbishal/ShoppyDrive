@@ -135,13 +135,13 @@ test('the CMS\'s own section permissions still apply to the app', function () {
 test('only Dashboard and Orders, and approved actions, are open to the app', function () {
     $headers = appTokenHeaders(createMotherAdmin());
 
-    // DISC-149 opened the Products list; adding a product is still closed.
-    $this->get('/admin/products/create', $headers)
+    // DISC-149 and DISC-155 opened Products; Database Backup stays on the website (owner decision 2026-12-04).
+    $this->get('/admin/database-backup', $headers)
         ->assertForbidden()
         ->assertJsonPath('message', 'This section is not available in the app yet.');
 
     // DISC-110 opened the approved actions; anything outside that list is still refused.
-    $this->post(route('admin.products.store'), [], $headers)
+    $this->post(route('admin.database-backup.download'), [], $headers)
         ->assertForbidden()
         ->assertJsonPath('message', 'This action is not available in the app yet.');
 });
