@@ -95,10 +95,12 @@ class AuthenticateAdminAppToken
         'admin/received-sms',
         // DISC-125: display order settings (one page).
         'admin/settings/display-order',
+        // DISC-126: the Contact Page settings page.
+        'admin/settings/contact-page',
     ];
 
     /**
-     * DISC-110 to DISC-125: actions the app may perform (route names).
+     * DISC-110 to DISC-126: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -199,6 +201,9 @@ class AuthenticateAdminAppToken
         'admin.received-sms.destroy',
         // DISC-125: display order settings.
         'admin.settings.display-order.update',
+        // DISC-126: the one save shared by the six settings pages;
+        // SettingController checks each submitted field group's permission.
+        'admin.settings.update',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
