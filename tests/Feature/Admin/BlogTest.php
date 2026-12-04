@@ -162,3 +162,13 @@ test('guests cannot access the admin blog routes', function () {
     $this->get(route('admin.blogs.index'))->assertRedirect(route('admin.login'));
     $this->get(route('admin.blogs.edit', $blog))->assertRedirect(route('admin.login'));
 });
+
+test('the admin blog list keeps a fixed newest-first order for posts created at the same moment', function () {
+    actingAs($this->admin, 'admin');
+    $sameMoment = now()->subHour()->startOfSecond();
+    $ids = Blog::factory()->count(4)->create(['created_at' => $sameMoment])->pluck('id')->sortDesc()->values()->all();
+
+    $this->get(route('admin.blogs.index'))->assertInertia(fn ($page) => $page
+        ->where('blogs.data', fn ($blogs) => collect($blogs)->pluck('id')->all() === $ids)
+    );
+});

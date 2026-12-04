@@ -19,6 +19,7 @@ class BlogController extends Controller
             ->published()
             ->when($request->search, fn ($q) => $q->where('title', 'like', "%{$request->search}%"))
             ->orderByDesc('published_at')
+            ->orderByDesc('id')
             ->paginate(9)
             ->withQueryString();
 
@@ -38,6 +39,7 @@ class BlogController extends Controller
             ->published()
             ->where('id', '!=', $blog->id)
             ->orderByDesc('published_at')
+            ->orderByDesc('id')
             ->limit(3)
             ->get();
 

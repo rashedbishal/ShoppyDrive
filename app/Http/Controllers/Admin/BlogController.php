@@ -26,6 +26,7 @@ class BlogController extends Controller
         $blogs = Blog::query()
             ->when($request->search, fn ($q) => $q->where('title', 'like', "%{$request->search}%"))
             ->latest()
+            ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString();
 

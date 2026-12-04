@@ -47,3 +47,16 @@ test('an unpublished blog post returns 404', function () {
 
     $this->get("/blog/{$blog->slug}")->assertNotFound();
 });
+
+test('posts published at the same moment keep a fixed newest-first order', function () {
+    $sameMoment = now()->subHour()->startOfSecond();
+    $ids = Blog::factory()->count(4)->create(['published_at' => $sameMoment])->pluck('id')->sortDesc()->values()->all();
+
+    $this->get('/blog')->assertInertia(fn ($page) => $page
+        ->where('blogs.data', fn ($blogs) => collect($blogs)->pluck('id')->all() === $ids)
+    );
+
+    $this->get('/blog/'.Blog::find($ids[3])->slug)->assertInertia(fn ($page) => $page
+        ->where('relatedBlogs', fn ($related) => collect($related)->pluck('id')->all() === array_slice($ids, 0, 3))
+    );
+});
