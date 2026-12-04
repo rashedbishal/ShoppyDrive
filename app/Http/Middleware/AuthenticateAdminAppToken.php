@@ -115,10 +115,12 @@ class AuthenticateAdminAppToken
         'admin/pixel-capi-log',
         // DISC-134: the Security page (rate limits, cron monitoring).
         'admin/settings/security',
+        // DISC-135: Security › Permanently delete a customer (search, summary).
+        'admin/settings/security/customer-erasure/*',
     ];
 
     /**
-     * DISC-110 to DISC-134: actions the app may perform (route names).
+     * DISC-110 to DISC-135: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -239,6 +241,11 @@ class AuthenticateAdminAppToken
         // SecuritySettingsController.
         'admin.settings.security.update',
         'admin.settings.security.heartbeat.update',
+        // DISC-135: customer erasure's two password steps (mother only by
+        // route middleware; the marker is kept per app login, see
+        // CustomerErasureService).
+        'admin.settings.security.customer-erasure.confirm',
+        'admin.settings.security.customer-erasure.destroy',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];

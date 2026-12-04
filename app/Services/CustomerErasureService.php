@@ -6,12 +6,14 @@ namespace App\Services;
 
 use App\Enums\OrderStatus;
 use App\Exceptions\PermanentDeletionRefusedException;
+use App\Http\Middleware\AuthenticateAdminAppToken;
 use App\Models\Admin;
 use App\Models\Order;
 use App\Models\User;
 use App\Support\MotherPasswordGate;
 use App\Support\UnusedUploadRemover;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -40,7 +42,11 @@ use Illuminate\Support\Facades\DB;
  * Two separate mother-admin password checks, like permanent order
  * deletion: confirm() stores a single-use, 5-minute session marker bound
  * to this customer and admin; erase() spends it and checks the password
- * again. Both share MotherPasswordGate's wrong-password lockout.
+ * again. Both share MotherPasswordGate's wrong-password lockout. DISC-135:
+ * a request from the native CMS app has no browser session, so its marker
+ * is kept in the database cache instead, keyed by that app login (token),
+ * with the same contents, lifetime and checks, and taken under a lock so it
+ * stays single-use — exactly as DISC-111 did for permanent order deletion.
  */
 class CustomerErasureService
 {
@@ -86,18 +92,73 @@ class CustomerErasureService
     public function confirm(Request $request, Admin $admin, User $user, string $password): void
     {
         $this->assertMother($admin);
-        $request->session()->forget(self::SESSION_KEY);
+        $this->forgetMarker($request);
         $this->refuseWhileLocked($admin);
 
         if (! MotherPasswordGate::verify($admin, $password)) {
             throw new PermanentDeletionRefusedException('The password is incorrect.');
         }
 
-        $request->session()->put(self::SESSION_KEY, [
+        $this->putMarker($request, [
             'user_id' => $user->id,
             'admin_id' => $admin->id,
             'expires_at' => now()->addSeconds(self::MARKER_TTL_SECONDS)->getTimestamp(),
         ]);
+    }
+
+    /**
+     * DISC-135: where this request's marker lives — the browser session, or,
+     * for the native CMS app (no session), the database cache keyed by that
+     * app login. Null for the session.
+     */
+    private function appMarkerKey(Request $request): ?string
+    {
+        $token = AuthenticateAdminAppToken::tokenFor($request);
+
+        return $token === null ? null : self::SESSION_KEY.':app-token:'.$token->id;
+    }
+
+    /**
+     * @param  array{user_id: int, admin_id: int, expires_at: int}  $marker
+     */
+    private function putMarker(Request $request, array $marker): void
+    {
+        $key = $this->appMarkerKey($request);
+
+        if ($key === null) {
+            $request->session()->put(self::SESSION_KEY, $marker);
+
+            return;
+        }
+
+        Cache::store('database')->put($key, $marker, self::MARKER_TTL_SECONDS);
+    }
+
+    /** Takes the marker so it can never be used twice. */
+    private function pullMarker(Request $request): mixed
+    {
+        $key = $this->appMarkerKey($request);
+
+        if ($key === null) {
+            return $request->session()->pull(self::SESSION_KEY);
+        }
+
+        $store = Cache::store('database');
+
+        return $store->lock($key.':lock', 10)->block(5, fn (): mixed => $store->pull($key));
+    }
+
+    private function forgetMarker(Request $request): void
+    {
+        $key = $this->appMarkerKey($request);
+
+        if ($key === null) {
+            $request->session()->forget(self::SESSION_KEY);
+
+            return;
+        }
+
+        Cache::store('database')->forget($key);
     }
 
     /**
@@ -110,7 +171,7 @@ class CustomerErasureService
         $this->assertMother($admin);
 
         // Pulled, not read: whatever happens next, this confirmation is spent.
-        $marker = $request->session()->pull(self::SESSION_KEY);
+        $marker = $this->pullMarker($request);
 
         if (! is_array($marker)
             || ($marker['user_id'] ?? null) !== $user->id
