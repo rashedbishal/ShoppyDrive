@@ -93,6 +93,10 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-140: Hero Slides (list, add and edit forms).
+        'admin/hero-slides',
+        'admin/hero-slides/create',
+        'admin/hero-slides/*/edit',
         // DISC-139: Homepage sections (list, section editor, product and brand pickers).
         'admin/homepage',
         'admin/homepage/*/edit',
@@ -132,7 +136,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-139: actions the app may perform (route names).
+     * DISC-110 to DISC-140: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -267,6 +271,10 @@ class AuthenticateAdminAppToken
         'admin.homepage.update',
         'admin.homepage.toggle-visibility',
         'admin.homepage.reorder',
+        // DISC-140: hero slide create, save and delete.
+        'admin.hero-slides.store',
+        'admin.hero-slides.update',
+        'admin.hero-slides.destroy',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
