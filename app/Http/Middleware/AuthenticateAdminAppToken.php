@@ -93,6 +93,9 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-152: the About Page settings page (its save is the shared
+        // admin.settings.update opened in DISC-126).
+        'admin/settings/about-page',
         // DISC-151: Blog (the list and each post's edit form; a new post's
         // form needs no page data).
         'admin/blogs',
