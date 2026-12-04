@@ -99,10 +99,14 @@ class AuthenticateAdminAppToken
         'admin/settings/contact-page',
         // DISC-127: the Social Config settings page.
         'admin/settings/social',
+        // DISC-128: Courier Config, plus its Load Stores and Check Balance lookups.
+        'admin/settings/courier',
+        'admin/settings/pathao/stores',
+        'admin/settings/steadfast/balance',
     ];
 
     /**
-     * DISC-110 to DISC-127: actions the app may perform (route names).
+     * DISC-110 to DISC-128: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
