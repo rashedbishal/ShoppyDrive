@@ -93,6 +93,9 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-137: General Settings (one page; its save is the shared
+        // admin.settings.update opened in DISC-126).
+        'admin/settings',
         // DISC-125: display order settings (one page).
         'admin/settings/display-order',
         // DISC-126: the Contact Page settings page.
