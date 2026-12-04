@@ -117,10 +117,12 @@ class AuthenticateAdminAppToken
         'admin/settings/security',
         // DISC-135: Security › Permanently delete a customer (search, summary).
         'admin/settings/security/customer-erasure/*',
+        // DISC-136: Brand Colour (mother only by route middleware).
+        'admin/settings/brand-color',
     ];
 
     /**
-     * DISC-110 to DISC-135: actions the app may perform (route names).
+     * DISC-110 to DISC-136: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -246,6 +248,9 @@ class AuthenticateAdminAppToken
         // CustomerErasureService).
         'admin.settings.security.customer-erasure.confirm',
         'admin.settings.security.customer-erasure.destroy',
+        // DISC-136: Brand Colour save and reset (mother only by route middleware).
+        'admin.settings.brand-color.update',
+        'admin.settings.brand-color.destroy',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
