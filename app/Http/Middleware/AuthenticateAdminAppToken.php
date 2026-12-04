@@ -93,6 +93,11 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-142: Admins (list, add and edit forms; AdminController keeps
+        // other admins' accounts mother-only).
+        'admin/admins',
+        'admin/admins/create',
+        'admin/admins/*/edit',
         // DISC-141: Promotional Banners (list, add and edit forms, product picker).
         'admin/promotional-banners',
         'admin/promotional-banners/create',
@@ -141,7 +146,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-141: actions the app may perform (route names).
+     * DISC-110 to DISC-142: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -284,6 +289,12 @@ class AuthenticateAdminAppToken
         'admin.promotional-banners.store',
         'admin.promotional-banners.update',
         'admin.promotional-banners.destroy',
+        // DISC-142: admin account create, save, delete and phone sign-out
+        // (same mother/self rules inside AdminController).
+        'admin.admins.store',
+        'admin.admins.update',
+        'admin.admins.destroy',
+        'admin.admins.app-logins.destroy',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
