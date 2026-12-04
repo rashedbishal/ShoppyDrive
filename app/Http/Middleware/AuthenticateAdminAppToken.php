@@ -93,6 +93,8 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-138: Stock Management (one page).
+        'admin/stock',
         // DISC-137: General Settings (one page; its save is the shared
         // admin.settings.update opened in DISC-126).
         'admin/settings',
@@ -125,7 +127,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-136: actions the app may perform (route names).
+     * DISC-110 to DISC-138: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -254,6 +256,8 @@ class AuthenticateAdminAppToken
         // DISC-136: Brand Colour save and reset (mother only by route middleware).
         'admin.settings.brand-color.update',
         'admin.settings.brand-color.destroy',
+        // DISC-138: password-confirmed manual stock add/remove.
+        'admin.stock.adjust',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
