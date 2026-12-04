@@ -93,10 +93,12 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-125: display order settings (one page).
+        'admin/settings/display-order',
     ];
 
     /**
-     * DISC-110 to DISC-124: actions the app may perform (route names).
+     * DISC-110 to DISC-125: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -195,6 +197,8 @@ class AuthenticateAdminAppToken
         'admin.sms-patterns.updateStatusMany',
         // DISC-124: received SMS (delete re-checks the admin's password).
         'admin.received-sms.destroy',
+        // DISC-125: display order settings.
+        'admin.settings.display-order.update',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
