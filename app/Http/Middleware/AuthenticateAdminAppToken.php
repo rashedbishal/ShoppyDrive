@@ -109,10 +109,12 @@ class AuthenticateAdminAppToken
         'admin/settings/ai-assistant',
         // DISC-131: the Marketing & Tracking settings page.
         'admin/settings/marketing',
+        // DISC-132: the SMS Forwarder settings page.
+        'admin/settings/sms-forwarder',
     ];
 
     /**
-     * DISC-110 to DISC-131: actions the app may perform (route names).
+     * DISC-110 to DISC-132: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -222,6 +224,11 @@ class AuthenticateAdminAppToken
         // inside MarketingSettingsController::updateCustomCode().
         'admin.settings.marketing.custom-code.update',
         'admin.settings.marketing.facebook-conversions-api.update',
+        // DISC-132: SMS Forwarder token regeneration, test push and (mother
+        // only, by route middleware) the notification key pair.
+        'admin.settings.sms-forwarder.regenerate',
+        'admin.settings.sms-forwarder.push-test',
+        'admin.settings.sms-forwarder.push-keys.generate',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
