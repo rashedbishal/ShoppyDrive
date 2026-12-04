@@ -93,6 +93,11 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-141: Promotional Banners (list, add and edit forms, product picker).
+        'admin/promotional-banners',
+        'admin/promotional-banners/create',
+        'admin/promotional-banners/*/edit',
+        'admin/promotional-banners/products/search',
         // DISC-140: Hero Slides (list, add and edit forms).
         'admin/hero-slides',
         'admin/hero-slides/create',
@@ -136,7 +141,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-140: actions the app may perform (route names).
+     * DISC-110 to DISC-141: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -275,6 +280,10 @@ class AuthenticateAdminAppToken
         'admin.hero-slides.store',
         'admin.hero-slides.update',
         'admin.hero-slides.destroy',
+        // DISC-141: promotional banner create, save and delete.
+        'admin.promotional-banners.store',
+        'admin.promotional-banners.update',
+        'admin.promotional-banners.destroy',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
