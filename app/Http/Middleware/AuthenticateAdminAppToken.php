@@ -93,6 +93,11 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-139: Homepage sections (list, section editor, product and brand pickers).
+        'admin/homepage',
+        'admin/homepage/*/edit',
+        'admin/homepage/products/search',
+        'admin/homepage/brands/search',
         // DISC-138: Stock Management (one page).
         'admin/stock',
         // DISC-137: General Settings (one page; its save is the shared
@@ -127,7 +132,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-138: actions the app may perform (route names).
+     * DISC-110 to DISC-139: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -258,6 +263,10 @@ class AuthenticateAdminAppToken
         'admin.settings.brand-color.destroy',
         // DISC-138: password-confirmed manual stock add/remove.
         'admin.stock.adjust',
+        // DISC-139: homepage section save, eye toggle and reorder.
+        'admin.homepage.update',
+        'admin.homepage.toggle-visibility',
+        'admin.homepage.reorder',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
