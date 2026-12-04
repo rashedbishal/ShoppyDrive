@@ -93,6 +93,8 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-146: Storage Clean-up (one page; mother only by route middleware).
+        'admin/storage-cleanup',
         // DISC-145: System Health (one page; mother only by route middleware).
         'admin/system-health',
         // DISC-144: the Error Log (one page; mother only by route middleware).
@@ -153,7 +155,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-145: actions the app may perform (route names).
+     * DISC-110 to DISC-146: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -309,6 +311,11 @@ class AuthenticateAdminAppToken
         'admin.error-log.clear',
         // DISC-145: running the health checks now (mother only by route middleware).
         'admin.system-health.run',
+        // DISC-146: moving unused uploads aside, putting a batch back and
+        // deleting a 30-day-old batch (mother only by route middleware).
+        'admin.storage-cleanup.quarantine',
+        'admin.storage-cleanup.restore',
+        'admin.storage-cleanup.destroy',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
