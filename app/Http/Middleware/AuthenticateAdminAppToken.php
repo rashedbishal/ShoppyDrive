@@ -105,10 +105,12 @@ class AuthenticateAdminAppToken
         'admin/settings/steadfast/balance',
         // DISC-129: the Referral & Loyalty Program settings page.
         'admin/settings/referral',
+        // DISC-130: the AI Assistant settings page.
+        'admin/settings/ai-assistant',
     ];
 
     /**
-     * DISC-110 to DISC-129: actions the app may perform (route names).
+     * DISC-110 to DISC-130: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -212,6 +214,8 @@ class AuthenticateAdminAppToken
         // DISC-126: the one save shared by the six settings pages;
         // SettingController checks each submitted field group's permission.
         'admin.settings.update',
+        // DISC-130: the AI Assistant settings save (key, on/off, model).
+        'admin.settings.ai-assistant.update',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
