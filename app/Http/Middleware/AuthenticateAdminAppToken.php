@@ -93,6 +93,8 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-145: System Health (one page; mother only by route middleware).
+        'admin/system-health',
         // DISC-144: the Error Log (one page; mother only by route middleware).
         // Its file download (admin/error-log/download) stays website-only.
         'admin/error-log',
@@ -151,7 +153,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-144: actions the app may perform (route names).
+     * DISC-110 to DISC-145: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -305,6 +307,8 @@ class AuthenticateAdminAppToken
         'admin.audit-trail.destroy',
         // DISC-144: clearing an error log file (mother only by route middleware).
         'admin.error-log.clear',
+        // DISC-145: running the health checks now (mother only by route middleware).
+        'admin.system-health.run',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
