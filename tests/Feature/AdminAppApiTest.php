@@ -135,7 +135,8 @@ test('the CMS\'s own section permissions still apply to the app', function () {
 test('only Dashboard and Orders, and approved actions, are open to the app', function () {
     $headers = appTokenHeaders(createMotherAdmin());
 
-    $this->get('/admin/products', $headers)
+    // DISC-149 opened the Products list; adding a product is still closed.
+    $this->get('/admin/products/create', $headers)
         ->assertForbidden()
         ->assertJsonPath('message', 'This section is not available in the app yet.');
 

@@ -93,6 +93,10 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-149: the Products list (search, filters and pages). Adding and
+        // editing a product (admin/products/create, admin/products/*/edit)
+        // stay website-only until the app has a rich-text editor.
+        'admin/products',
         // DISC-148: Failed Jobs (one page and its pages; failed_jobs view).
         'admin/failed-jobs',
         // DISC-147: System Monitor (one page; failed_jobs view permission).
@@ -159,7 +163,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-148: actions the app may perform (route names).
+     * DISC-110 to DISC-149: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -327,6 +331,10 @@ class AuthenticateAdminAppToken
         'admin.failed-jobs.retry',
         'admin.failed-jobs.retryAll',
         'admin.failed-jobs.destroy',
+        // DISC-149: deleting a product and the crying-baby switch for all
+        // products (products delete / update permissions).
+        'admin.products.destroy',
+        'admin.products.cry-baby.update-all',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
