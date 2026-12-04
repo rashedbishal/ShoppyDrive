@@ -97,10 +97,12 @@ class AuthenticateAdminAppToken
         'admin/settings/display-order',
         // DISC-126: the Contact Page settings page.
         'admin/settings/contact-page',
+        // DISC-127: the Social Config settings page.
+        'admin/settings/social',
     ];
 
     /**
-     * DISC-110 to DISC-126: actions the app may perform (route names).
+     * DISC-110 to DISC-127: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
