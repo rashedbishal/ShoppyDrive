@@ -93,6 +93,9 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-144: the Error Log (one page; mother only by route middleware).
+        // Its file download (admin/error-log/download) stays website-only.
+        'admin/error-log',
         // DISC-143: the Audit Trail (one page, its log filter and pages).
         'admin/audit-trail',
         // DISC-142: Admins (list, add and edit forms; AdminController keeps
@@ -148,7 +151,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-143: actions the app may perform (route names).
+     * DISC-110 to DISC-144: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -300,6 +303,8 @@ class AuthenticateAdminAppToken
         // DISC-143: clearing the audit trail (mother only, her password
         // through MotherPasswordGate, inside AuditTrailController).
         'admin.audit-trail.destroy',
+        // DISC-144: clearing an error log file (mother only by route middleware).
+        'admin.error-log.clear',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
