@@ -87,10 +87,12 @@ class AuthenticateAdminAppToken
         'admin/attributes',
         // DISC-121: search keywords (one page).
         'admin/popular-keywords',
+        // DISC-122: blocked IPs (one page).
+        'admin/blocked-ips',
     ];
 
     /**
-     * DISC-110 to DISC-121: actions the app may perform (route names).
+     * DISC-110 to DISC-122: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -178,6 +180,9 @@ class AuthenticateAdminAppToken
         'admin.popular-keywords.destroyMany',
         'admin.popular-keywords.updateStatusMany',
         'admin.popular-keywords.reorder',
+        // DISC-122: blocked IPs.
+        'admin.blocked-ips.store',
+        'admin.blocked-ips.destroy',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
