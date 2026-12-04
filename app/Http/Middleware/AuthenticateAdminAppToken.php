@@ -113,10 +113,12 @@ class AuthenticateAdminAppToken
         'admin/settings/sms-forwarder',
         // DISC-133: the Pixel & CAPI Log.
         'admin/pixel-capi-log',
+        // DISC-134: the Security page (rate limits, cron monitoring).
+        'admin/settings/security',
     ];
 
     /**
-     * DISC-110 to DISC-133: actions the app may perform (route names).
+     * DISC-110 to DISC-134: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -233,6 +235,10 @@ class AuthenticateAdminAppToken
         'admin.settings.sms-forwarder.push-keys.generate',
         // DISC-133: clearing the Pixel & CAPI Log (pixel_capi_log delete).
         'admin.pixel-capi-log.destroy',
+        // DISC-134: Security saves; both stay mother-only inside
+        // SecuritySettingsController.
+        'admin.settings.security.update',
+        'admin.settings.security.heartbeat.update',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];

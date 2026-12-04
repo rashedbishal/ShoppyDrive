@@ -150,10 +150,10 @@ test('actions outside the approved list stay closed to the app', function (strin
         ->assertForbidden()
         ->assertJsonPath('message', 'This action is not available in the app yet.');
 })->with([
-    // DISC-111 opened restore and permanent delete, DISC-114 coupons, DISC-115 flash sales, DISC-116 bundles, DISC-117 categories, DISC-118 sub-categories, DISC-119 brands, DISC-120 attributes, DISC-121 to DISC-126 search keywords, blocked IPs, SMS patterns, received SMS, display order and the shared settings save; these are still closed.
+    // DISC-111 opened restore and permanent delete, DISC-114 coupons, DISC-115 flash sales, DISC-116 bundles, DISC-117 categories, DISC-118 sub-categories, DISC-119 brands, DISC-120 attributes, DISC-121 to DISC-126 search keywords, blocked IPs, SMS patterns, received SMS, display order and the shared settings save, DISC-134 the security settings; these are still closed.
     'create a product' => ['POST', fn () => route('admin.products.store')],
     'add a homepage slide' => ['POST', fn () => route('admin.hero-slides.store')],
-    'save the security settings' => ['PUT', fn () => route('admin.settings.security.update')],
+    'clear the audit trail' => ['DELETE', fn () => route('admin.audit-trail.destroy')],
 ]);
 
 // ── The CSRF exemption itself (Laravel skips CSRF entirely while tests run) ──
