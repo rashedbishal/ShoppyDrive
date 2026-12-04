@@ -93,6 +93,11 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-153: Landing Pages (the list, the new-page form and each
+        // page's builder).
+        'admin/landing-pages',
+        'admin/landing-pages/create',
+        'admin/landing-pages/*/edit',
         // DISC-152: the About Page settings page (its save is the shared
         // admin.settings.update opened in DISC-126).
         'admin/settings/about-page',
@@ -173,7 +178,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-151: actions the app may perform (route names).
+     * DISC-110 to DISC-153: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -357,6 +362,17 @@ class AuthenticateAdminAppToken
         'admin.blogs.destroy',
         'admin.blogs.updateStatusMany',
         'admin.blogs.destroyMany',
+        // DISC-153: Landing Pages — adding, saving (the page builder) and
+        // deleting a page, the bulk activate/deactivate and delete, and the
+        // builder's hero-slide and testimonial-image uploads (landing_pages
+        // create / update / delete).
+        'admin.landing-pages.store',
+        'admin.landing-pages.update',
+        'admin.landing-pages.destroy',
+        'admin.landing-pages.updateStatusMany',
+        'admin.landing-pages.destroyMany',
+        'admin.landing-pages.slides.store',
+        'admin.landing-pages.testimonial-images.store',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
