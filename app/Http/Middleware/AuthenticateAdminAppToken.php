@@ -93,6 +93,8 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-148: Failed Jobs (one page and its pages; failed_jobs view).
+        'admin/failed-jobs',
         // DISC-147: System Monitor (one page; failed_jobs view permission).
         'admin/monitor',
         // DISC-146: Storage Clean-up (one page; mother only by route middleware).
@@ -157,7 +159,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-147: actions the app may perform (route names).
+     * DISC-110 to DISC-148: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -320,6 +322,11 @@ class AuthenticateAdminAppToken
         'admin.storage-cleanup.destroy',
         // DISC-147: deleting parked jobs (mother only, with her password).
         'admin.monitor.parked-jobs.destroy',
+        // DISC-148: retrying one or every failed job (failed_jobs update) and
+        // deleting a failed-job record (failed_jobs delete).
+        'admin.failed-jobs.retry',
+        'admin.failed-jobs.retryAll',
+        'admin.failed-jobs.destroy',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
