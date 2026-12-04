@@ -93,6 +93,9 @@ class AuthenticateAdminAppToken
         'admin/sms-patterns',
         // DISC-124: received SMS (one page).
         'admin/received-sms',
+        // DISC-154: Newsletter (the subscriber list and the compose page).
+        'admin/newsletter',
+        'admin/newsletter/compose',
         // DISC-153: Landing Pages (the list, the new-page form and each
         // page's builder).
         'admin/landing-pages',
@@ -178,7 +181,7 @@ class AuthenticateAdminAppToken
     ];
 
     /**
-     * DISC-110 to DISC-153: actions the app may perform (route names).
+     * DISC-110 to DISC-154: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -362,6 +365,10 @@ class AuthenticateAdminAppToken
         'admin.blogs.destroy',
         'admin.blogs.updateStatusMany',
         'admin.blogs.destroyMany',
+        // DISC-154: Newsletter — removing a subscriber (newsletter delete)
+        // and queueing a send (newsletter create).
+        'admin.newsletter.destroy',
+        'admin.newsletter.send',
         // DISC-153: Landing Pages — adding, saving (the page builder) and
         // deleting a page, the bulk activate/deactivate and delete, and the
         // builder's hero-slide and testimonial-image uploads (landing_pages
