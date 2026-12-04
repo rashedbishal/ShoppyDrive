@@ -107,10 +107,12 @@ class AuthenticateAdminAppToken
         'admin/settings/referral',
         // DISC-130: the AI Assistant settings page.
         'admin/settings/ai-assistant',
+        // DISC-131: the Marketing & Tracking settings page.
+        'admin/settings/marketing',
     ];
 
     /**
-     * DISC-110 to DISC-130: actions the app may perform (route names).
+     * DISC-110 to DISC-131: actions the app may perform (route names).
      */
     public const array ALLOWED_ACTIONS = [
         'admin.orders.store',
@@ -216,6 +218,10 @@ class AuthenticateAdminAppToken
         'admin.settings.update',
         // DISC-130: the AI Assistant settings save (key, on/off, model).
         'admin.settings.ai-assistant.update',
+        // DISC-131: Marketing & Tracking saves. Custom code stays mother-only
+        // inside MarketingSettingsController::updateCustomCode().
+        'admin.settings.marketing.custom-code.update',
+        'admin.settings.marketing.facebook-conversions-api.update',
         'admin.dashboard.target',
         'admin.blocked-ips.store',
     ];
