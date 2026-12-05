@@ -86,6 +86,37 @@ final class Mp4Video
     }
 
     /**
+     * DISC-157: whether the file has an audio track (a track whose handler is
+     * `soun`), or null when it isn't a readable MP4/MOV, so nobody can tell.
+     */
+    public function hasAudioTrack(string $path): ?bool
+    {
+        $boxes = $this->topLevelBoxes($path);
+        $moov = $boxes === null ? null : $this->firstOfType($boxes, 'moov');
+        $index = $moov === null ? null : $this->readBox($path, $moov);
+
+        if ($index === null) {
+            return null;
+        }
+
+        foreach ($this->childBoxes($index, $moov['header'], strlen($index)) as $trak) {
+            if ($trak['type'] !== 'trak') {
+                continue;
+            }
+
+            $mdia = $this->childOfType($index, $trak, 'mdia');
+            $handler = $mdia === null ? null : $this->childOfType($index, $mdia, 'hdlr');
+
+            // hdlr: version/flags (4) + pre_defined (4), then the handler type.
+            if ($handler !== null && substr($index, $handler['offset'] + $handler['header'] + 8, 4) === 'soun') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Move the index in front of the video data, rewriting the file in
      * place. False, with the file untouched, when the index is already first
      * or the file isn't one this can safely rearrange.

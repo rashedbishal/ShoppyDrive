@@ -189,6 +189,10 @@ export interface ProductMedia extends Timestamped {
     poster?: string | null;
     /** DISC-107: smaller WebP copies of the thumbnail, null when there are none. */
     poster_srcset?: string | null;
+    /** DISC-157: a muted video starts by itself silently; otherwise it waits for a tap and plays with sound. Missing = muted. */
+    is_muted?: boolean;
+    /** DISC-157: whether the server found an audio track (null: unknown). */
+    has_audio?: boolean | null;
     alt?: string | null;
     sort_order: number;
     is_primary: boolean;

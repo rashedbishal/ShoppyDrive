@@ -43,6 +43,10 @@ type ProductMedia = {
     /** DISC-107: a video's thumbnail, null when it has none. */
     poster: string | null;
     type: 'image' | 'video';
+    /** DISC-157: true = muted; false = plays with sound when tapped. */
+    is_muted: boolean;
+    /** DISC-157: whether the server found an audio track (null: unknown). */
+    has_audio: boolean | null;
     alt: string | null;
     is_primary: boolean;
     is_hover: boolean;
@@ -226,6 +230,7 @@ export default function ProductEdit({
             | string
             | null
         )[],
+        media_muted: product.media.map((m) => m.is_muted),
         primary_image_index: mediaFlagIndex(product.media, 'is_primary'),
         hover_image_index: mediaFlagIndex(product.media, 'is_hover'),
         meta_title: product.meta_title ?? '',
@@ -247,6 +252,11 @@ export default function ProductEdit({
         setData,
         paused: processing,
     });
+
+    /** DISC-157: saved videos the server found to have no audio track. */
+    const silentVideos = product.media
+        .filter((m) => m.type === 'video' && m.has_audio === false)
+        .map((m) => m.path);
 
     const setImages = (files: (File | string)[]) => {
         setData((prev) => ({ ...prev, ...remapProductMedia(prev, files) }));
@@ -885,6 +895,19 @@ export default function ProductEdit({
                                             };
                                         })
                                     }
+                                    muted={data.media_muted}
+                                    onMutedChange={(index, muted) =>
+                                        setData((prev) => {
+                                            const next = [...prev.media_muted];
+                                            next[index] = muted;
+
+                                            return {
+                                                ...prev,
+                                                media_muted: next,
+                                            };
+                                        })
+                                    }
+                                    silentVideos={silentVideos}
                                     posters={data.media_posters}
                                     onPosterChange={(item, poster) =>
                                         setData((prev) => {
@@ -922,7 +945,8 @@ export default function ProductEdit({
                                         (k) =>
                                             k.startsWith('images.') ||
                                             k.startsWith('media_alts.') ||
-                                            k.startsWith('media_posters.'),
+                                            k.startsWith('media_posters.') ||
+                                            k.startsWith('media_muted.'),
                                     )
                                     .map((k) => (
                                         <p

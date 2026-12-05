@@ -956,6 +956,8 @@ class LandingPageController extends Controller
                 'poster' => $m->poster,
                 'type' => $m->type,
                 'is_primary' => $m->is_primary,
+                // DISC-157: muted videos start by themselves silently.
+                'is_muted' => $m->is_muted,
             ])->values(),
             'variants' => $product->variants->map(function ($v) use ($product, $flashItems) {
                 $variantFlashItem = $flashItems['variants'][$v->id] ?? null;

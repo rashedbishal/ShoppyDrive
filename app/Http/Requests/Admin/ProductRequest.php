@@ -215,6 +215,11 @@ class ProductRequest extends FormRequest
                     $fail('Video thumbnails must be 5MB or smaller.');
                 }
             }],
+            // DISC-157: per-video sound, by position like media_posters: true
+            // muted, false plays with sound, missing keeps the default (see
+            // ProductController::videoSound()). Ignored for images.
+            'media_muted' => ['nullable', 'array'],
+            'media_muted.*' => ['nullable', 'boolean'],
             'primary_image_index' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_INTEGER],
             'hover_image_index' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_INTEGER],
             'meta_title' => ['nullable', 'string', 'max:70'],

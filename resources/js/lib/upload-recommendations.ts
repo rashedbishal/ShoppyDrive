@@ -17,7 +17,7 @@ export function recommendedVideo(maxMb: number): string {
 
 /** DISC-71: how an admin with no video tools makes a web-sized video. Mirrors WebVideo::HOW_TO_FIX. */
 export const VIDEO_HOW_TO =
-    'To make one: open the video in the free HandBrake app, choose the "Fast 720p30" preset, tick "Web Optimized", remove the audio track, and save.';
+    'To make one: open the video in the free HandBrake app, choose the "Fast 720p30" preset, tick "Web Optimized", remove the audio track if the video does not need sound, and save.';
 
 /** e.g. imageRecommendation('1280 × 720 px (16:9)'). DISC-159: any photo format is accepted and saved as WebP. */
 export function imageRecommendation(dimensions: string): string {

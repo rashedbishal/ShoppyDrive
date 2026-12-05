@@ -12,6 +12,12 @@ type ProductMediaFormState = {
      * the stored URL (kept as it is), or null for none.
      */
     media_posters: (File | string | null)[];
+    /**
+     * DISC-157: sound per video, by position like media_tags: true = muted
+     * (starts by itself silently), false = plays with sound when tapped.
+     * New items start with sound; images ignore it.
+     */
+    media_muted: boolean[];
     primary_image_index: number | null;
     hover_image_index: number | null;
 };
@@ -32,7 +38,7 @@ export function mediaFlagIndex<
 }
 
 /**
- * Carries each item's tag, alt text, video thumbnail and default/hover selection over to a new image
+ * Carries each item's tag, alt text, video thumbnail, sound setting and default/hover selection over to a new image
  * list. They're stored by position, so they follow the item itself when
  * others are added or removed. A removed default passes to the first image.
  */
@@ -70,6 +76,13 @@ export function remapProductMedia(
             return previousIndex === -1
                 ? null
                 : (previous.media_posters[previousIndex] ?? null);
+        }),
+        media_muted: images.map((item) => {
+            const previousIndex = previous.images.indexOf(item);
+
+            return previousIndex === -1
+                ? false
+                : (previous.media_muted[previousIndex] ?? false);
         }),
         primary_image_index: images.length > 0 ? primary : null,
         hover_image_index: hover === -1 || hover === primary ? null : hover,

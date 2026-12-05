@@ -141,6 +141,7 @@ export default function ProductCreate({
         media_tags: [] as (string | null)[],
         media_alts: [] as string[],
         media_posters: [] as (File | string | null)[],
+        media_muted: [] as boolean[],
         primary_image_index: null as number | null,
         hover_image_index: null as number | null,
         meta_title: '',
@@ -812,6 +813,18 @@ export default function ProductCreate({
                                             };
                                         })
                                     }
+                                    muted={data.media_muted}
+                                    onMutedChange={(index, muted) =>
+                                        setData((prev) => {
+                                            const next = [...prev.media_muted];
+                                            next[index] = muted;
+
+                                            return {
+                                                ...prev,
+                                                media_muted: next,
+                                            };
+                                        })
+                                    }
                                     posters={data.media_posters}
                                     onPosterChange={(item, poster) =>
                                         setData((prev) => {
@@ -849,7 +862,8 @@ export default function ProductCreate({
                                         (k) =>
                                             k.startsWith('images.') ||
                                             k.startsWith('media_alts.') ||
-                                            k.startsWith('media_posters.'),
+                                            k.startsWith('media_posters.') ||
+                                            k.startsWith('media_muted.'),
                                     )
                                     .map((k) => (
                                         <p

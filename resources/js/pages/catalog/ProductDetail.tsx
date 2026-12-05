@@ -871,8 +871,15 @@ export default function ProductDetail({
                                                         preload="none"
                                                         className="h-full w-full object-cover"
                                                         controls
-                                                        autoPlay
-                                                        muted
+                                                        // DISC-157: a muted video starts by itself silently; one with sound waits for a tap.
+                                                        autoPlay={
+                                                            currentMedia.is_muted !==
+                                                            false
+                                                        }
+                                                        muted={
+                                                            currentMedia.is_muted !==
+                                                            false
+                                                        }
                                                     />
                                                 ) : (
                                                     <img
@@ -1804,7 +1811,9 @@ export default function ProductDetail({
                                     preload="none"
                                     className="max-h-[80vh] max-w-full object-contain"
                                     controls
-                                    autoPlay
+                                    // DISC-157: same rule as the gallery.
+                                    autoPlay={currentMedia.is_muted !== false}
+                                    muted={currentMedia.is_muted !== false}
                                 />
                             ) : (
                                 <motion.img

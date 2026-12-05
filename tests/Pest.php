@@ -245,19 +245,21 @@ function setSmsForwarderToken(?string $token = null): void
  * size, codec and chunk offset from it. The media data starts with
  * FIRST-FRAME, which lets a test check that the chunk offset still points
  * at it after the file is rearranged. `$totalBytes` pads the media so the
- * whole file is exactly that long.
+ * whole file is exactly that long. `$withAudio` adds a sound track after the
+ * video track (DISC-157).
  */
-function fakeMp4Bytes(int $width = 1280, int $height = 720, string $codec = 'avc1', bool $indexFirst = false, string $brand = 'isom', int $totalBytes = 0): string
+function fakeMp4Bytes(int $width = 1280, int $height = 720, string $codec = 'avc1', bool $indexFirst = false, string $brand = 'isom', int $totalBytes = 0, bool $withAudio = false): string
 {
     $box = fn (string $type, string $payload): string => pack('N', 8 + strlen($payload)).$type.$payload;
     $fullBox = fn (string $type, string $payload): string => $box($type, "\0\0\0\0".$payload);
 
     $ftyp = $box('ftyp', $brand."\0\0\0\0".$brand.'mp41');
     $sampleEntry = $box($codec, str_repeat("\0", 6).pack('n', 1).str_repeat("\0", 16).pack('nn', $width, $height).str_repeat("\0", 50));
+    $audioTrack = $withAudio ? $box('trak', $box('mdia', $fullBox('hdlr', pack('N', 0).'soun'.str_repeat("\0", 13)))) : '';
     $moov = fn (int $chunkOffset): string => $box('moov', $box('trak', $box('mdia',
         $fullBox('hdlr', pack('N', 0).'vide'.str_repeat("\0", 13))
         .$box('minf', $box('stbl', $fullBox('stsd', pack('N', 1).$sampleEntry).$fullBox('stco', pack('NN', 1, $chunkOffset))))
-    )));
+    )).$audioTrack);
 
     $indexLength = strlen($moov(0));
     $media = 'FIRST-FRAME'.str_repeat("\0", max(0, $totalBytes - strlen($ftyp) - $indexLength - 8 - 11));

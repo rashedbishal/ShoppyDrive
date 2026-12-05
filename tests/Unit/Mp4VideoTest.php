@@ -24,6 +24,22 @@ test('it reads the video track size and codec', function () {
     expect((new Mp4Video)->inspect($path))->toBe(['width' => 1920, 'height' => 1080, 'codec' => 'hvc1']);
 });
 
+test('DISC-157: it tells whether a video has an audio track', function (bool $withAudio, bool $indexFirst) {
+    $path = mp4VideoTestFile(fakeMp4Bytes(indexFirst: $indexFirst, withAudio: $withAudio));
+
+    expect((new Mp4Video)->hasAudioTrack($path))->toBe($withAudio)
+        ->and((new Mp4Video)->inspect($path))->toBe(['width' => 1280, 'height' => 720, 'codec' => 'avc1']);
+})->with([
+    'with sound, index last' => [true, false],
+    'with sound, index first' => [true, true],
+    'silent, index last' => [false, false],
+    'silent, index first' => [false, true],
+]);
+
+test('DISC-157: a file that is not an mp4 has unknown audio', function () {
+    expect((new Mp4Video)->hasAudioTrack(mp4VideoTestFile(str_repeat("\x1A\x45\xDF\xA3", 64))))->toBeNull();
+});
+
 test('a file that is not an mp4 cannot be inspected', function (string $bytes) {
     expect((new Mp4Video)->inspect(mp4VideoTestFile($bytes)))->toBeNull();
 })->with([

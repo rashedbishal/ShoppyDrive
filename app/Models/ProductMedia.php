@@ -26,6 +26,8 @@ class ProductMedia extends Model
         'attribute_value_id',
         'path',
         'poster',
+        'is_muted',
+        'has_audio',
         'type',
         'alt',
         'sort_order',
@@ -41,6 +43,9 @@ class ProductMedia extends Model
         return [
             'is_primary' => 'boolean',
             'is_hover' => 'boolean',
+            // DISC-157: a video's sound (see ProductController::videoSound()).
+            'is_muted' => 'boolean',
+            'has_audio' => 'boolean',
         ];
     }
 

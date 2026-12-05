@@ -1,4 +1,4 @@
-import { Crop, Film, ImagePlus, MousePointer2, Star, X } from 'lucide-react';
+import { Crop, Film, ImagePlus, MousePointer2, Star, Volume2, VolumeX, X } from 'lucide-react';
 import React, { useRef, useState, useEffect } from 'react';
 import { ImageCropDialog } from '@/components/admin/image-crop-dialog';
 import {
@@ -55,6 +55,14 @@ interface MultiMediaUploadProps {
     posters?: (File | string | null)[];
     /** Keyed by the media item itself, so a capture finishing after a reorder lands on the right video. */
     onPosterChange?: (item: string | File, poster: File | null) => void;
+    /**
+     * DISC-157: when provided, each video gets a Sound on / Muted toggle
+     * (true = muted, by position).
+     */
+    muted?: boolean[];
+    onMutedChange?: (index: number, muted: boolean) => void;
+    /** DISC-157: saved video paths the server found to have no audio track; they show "This video has no sound" instead of the toggle. */
+    silentVideos?: string[];
     /** Largest video, in MB, as set in Admin › Settings. Mirrors VideoUploadLimits::products(). */
     maxVideoMb?: number;
     /**
@@ -85,6 +93,9 @@ export function MultiMediaUpload({
     onAltChange,
     posters,
     onPosterChange,
+    muted,
+    onMutedChange,
+    silentVideos,
     maxVideoMb = DEFAULT_MAX_VIDEO_MB,
     onReplace,
 }: MultiMediaUploadProps): React.JSX.Element {
@@ -530,6 +541,31 @@ export function MultiMediaUpload({
                             ))}
                         </select>
                     )}
+                    {onMutedChange &&
+                        preview.type === 'video' &&
+                        (typeof preview.item === 'string' && silentVideos?.includes(preview.item) ? (
+                            <p className="text-center text-[10px] text-slate-500">This video has no sound</p>
+                        ) : (
+                            <button
+                                type="button"
+                                aria-pressed={!muted?.[index]}
+                                title={
+                                    muted?.[index]
+                                        ? 'Muted: starts by itself without sound; shoppers can turn sound on. Click to play with sound instead.'
+                                        : 'Sound on: waits for a tap, then plays with sound. Click to mute it instead.'
+                                }
+                                onClick={() => onMutedChange(index, !muted?.[index])}
+                                className={cn(
+                                    'flex w-full items-center justify-center gap-1 rounded-lg border px-1 py-1 text-[10px] font-semibold transition-colors',
+                                    muted?.[index]
+                                        ? 'border-slate-200 text-slate-600 hover:border-slate-300'
+                                        : 'border-brand/40 bg-brand/5 text-brand',
+                                )}
+                            >
+                                {muted?.[index] ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
+                                {muted?.[index] ? 'Muted' : 'Sound on'}
+                            </button>
+                        ))}
                     {onPosterChange && preview.type === 'video' && (
                         <div className="grid gap-1">
                             <p className="text-center text-[10px] text-slate-600">

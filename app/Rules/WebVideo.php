@@ -27,7 +27,7 @@ class WebVideo implements ValidationRule
 
     public const int MAX_SHORT_SIDE = 720;
 
-    public const string HOW_TO_FIX = 'Tip: open it in the free HandBrake app, choose the "Fast 720p30" preset, tick "Web Optimized", remove the audio track, and save it again.';
+    public const string HOW_TO_FIX = 'Tip: open it in the free HandBrake app, choose the "Fast 720p30" preset, tick "Web Optimized", remove the audio track if the video does not need sound, and save it again.';
 
     /** @var list<string> */
     private const array MP4_MIMES = ['video/mp4', 'video/quicktime'];

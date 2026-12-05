@@ -47,6 +47,8 @@ type ProductMedia = {
     poster: string | null;
     type: 'image' | 'video';
     is_primary: boolean;
+    /** DISC-157: a muted video starts by itself silently; one with sound waits for a tap. */
+    is_muted: boolean;
 };
 type Sections = Record<string, any>;
 type PendingPayment = {
@@ -2023,6 +2025,16 @@ export default function LandingPageShow({
                                                     }
                                                     preload="none"
                                                     controls
+                                                    autoPlay={
+                                                        orderedMedia[
+                                                            activeMediaIdx
+                                                        ].is_muted
+                                                    }
+                                                    muted={
+                                                        orderedMedia[
+                                                            activeMediaIdx
+                                                        ].is_muted
+                                                    }
                                                     className="aspect-square w-full rounded-2xl bg-slate-900 object-contain"
                                                 />
                                             ) : (

@@ -20,6 +20,7 @@ use App\Models\ProductMedia;
 use App\Models\ProductVariant;
 use App\Models\SubCategory;
 use App\Services\ImageOptimizer;
+use App\Services\Mp4Video;
 use App\Services\StockAdjustmentService;
 use App\Support\AdminListUrl;
 use App\Support\CatalogFilterCache;
@@ -159,10 +160,11 @@ class ProductController extends Controller
         $mediaTags = $data['media_tags'] ?? [];
         $mediaAlts = $data['media_alts'] ?? null;
         $mediaPosters = $data['media_posters'] ?? null;
+        $mediaMuted = $data['media_muted'] ?? null;
         $variants = $data['variants'] ?? [];
         $primaryIndex = isset($data['primary_image_index']) ? (int) $data['primary_image_index'] : null;
         $hoverIndex = isset($data['hover_image_index']) ? (int) $data['hover_image_index'] : null;
-        unset($data['images'], $data['media_tags'], $data['media_alts'], $data['media_posters'], $data['variants'], $data['primary_image_index'], $data['hover_image_index']);
+        unset($data['images'], $data['media_tags'], $data['media_alts'], $data['media_posters'], $data['media_muted'], $data['variants'], $data['primary_image_index'], $data['hover_image_index']);
 
         $data['slug'] = Str::slug($data['slug'] ?? $data['name']);
         $data['is_active'] = $data['is_active'] ?? false;
@@ -179,7 +181,7 @@ class ProductController extends Controller
         }
 
         try {
-            $this->saveAtomically($images, function (array $media) use ($data, $variants, $mediaTags, $mediaAlts, $primaryIndex, $hoverIndex, $stock, $admin, $passwordVerified, $stockReason): void {
+            $this->saveAtomically($images, function (array $media) use ($data, $variants, $mediaTags, $mediaAlts, $mediaMuted, $primaryIndex, $hoverIndex, $stock, $admin, $passwordVerified, $stockReason): void {
                 $product = Product::create($data);
 
                 $variantsByKey = $this->syncVariants($product, $variants);
@@ -187,7 +189,7 @@ class ProductController extends Controller
                 $nothingYet = ['product' => 0, 'has_variants' => false, 'variants' => []];
                 $this->recordStockChanges($stock, $admin, $product, $nothingYet, $this->stockSnapshot($product), $passwordVerified, $stockReason, StockAdjustmentService::SOURCE_PRODUCT_CREATE);
 
-                $this->syncMedia($product, $media, $mediaTags, $variantsByKey, $primaryIndex, $hoverIndex, $mediaAlts);
+                $this->syncMedia($product, $media, $mediaTags, $variantsByKey, $primaryIndex, $hoverIndex, $mediaAlts, $mediaMuted);
             }, posters: $mediaPosters);
         } catch (StockAdjustmentException $e) {
             return back()->withErrors(['stock_password' => $e->getMessage()]);
@@ -241,11 +243,12 @@ class ProductController extends Controller
         $mediaTags = $data['media_tags'] ?? [];
         $mediaAlts = $data['media_alts'] ?? null;
         $mediaPosters = $data['media_posters'] ?? null;
+        $mediaMuted = $data['media_muted'] ?? null;
         $variants = $data['variants'] ?? [];
         $stockToken = $data['stock_token'];
         $primaryIndex = isset($data['primary_image_index']) ? (int) $data['primary_image_index'] : null;
         $hoverIndex = isset($data['hover_image_index']) ? (int) $data['hover_image_index'] : null;
-        unset($data['images'], $data['media_tags'], $data['media_alts'], $data['media_posters'], $data['variants'], $data['stock_token'], $data['primary_image_index'], $data['hover_image_index']);
+        unset($data['images'], $data['media_tags'], $data['media_alts'], $data['media_posters'], $data['media_muted'], $data['variants'], $data['stock_token'], $data['primary_image_index'], $data['hover_image_index']);
 
         if (isset($data['slug'])) {
             $data['slug'] = Str::slug($data['slug']);
@@ -272,7 +275,7 @@ class ProductController extends Controller
         $existingMediaTypes = $product->media()->pluck('type', 'path')->all();
 
         try {
-            $this->saveAtomically($images, function (?array $media) use ($product, $data, $variants, $mediaTags, $mediaAlts, $primaryIndex, $hoverIndex, $stockToken, $stock, $admin, $passwordVerified, $stockReason): void {
+            $this->saveAtomically($images, function (?array $media) use ($product, $data, $variants, $mediaTags, $mediaAlts, $mediaMuted, $primaryIndex, $hoverIndex, $stockToken, $stock, $admin, $passwordVerified, $stockReason): void {
                 ProductStockToken::lockAndVerify($product, $stockToken);
                 $stockBefore = $this->stockSnapshot($product);
 
@@ -283,7 +286,7 @@ class ProductController extends Controller
                 $this->recordStockChanges($stock, $admin, $product, $stockBefore, $this->stockSnapshot($product), $passwordVerified, $stockReason, StockAdjustmentService::SOURCE_PRODUCT_EDIT);
 
                 if ($media !== null) {
-                    $this->syncMedia($product, $media, $mediaTags, $variantsByKey, $primaryIndex, $hoverIndex, $mediaAlts);
+                    $this->syncMedia($product, $media, $mediaTags, $variantsByKey, $primaryIndex, $hoverIndex, $mediaAlts, $mediaMuted);
                 }
             }, $existingMediaTypes, $mediaPosters);
         } catch (StaleProductStockException $e) {
@@ -557,24 +560,37 @@ class ProductController extends Controller
      *                                                              non-empty string keeps the video's current one, anything
      *                                                              else means none. null (a form that sends no thumbnails)
      *                                                              keeps every video's current one. Ignored for images.
-     * @return array<int, array{path: string|null, type: string, poster: string|null, keep_poster: bool}>
+     *
+     * DISC-157: `uploaded` marks a new file; `has_audio` is whether a new
+     * video has an audio track (null: unknown, and always null for a kept item).
+     * @return array<int, array{path: string|null, type: string, poster: string|null, keep_poster: bool, uploaded: bool, has_audio: bool|null}>
      */
     private function storeUploads(array $images, array &$storedFiles, array $existingMediaTypes = [], ?array $posters = null): array
     {
         $media = [];
 
         foreach ($images as $i => $fileOrUrl) {
+            $hasAudio = null;
+
             if (! $fileOrUrl instanceof UploadedFile) {
                 $type = $fileOrUrl !== null ? ($existingMediaTypes[$fileOrUrl] ?? 'image') : 'image';
                 $path = $fileOrUrl;
             } else {
                 $type = str_starts_with((string) $fileOrUrl->getMimeType(), 'video/') ? 'video' : 'image';
+                // DISC-157: read before storing, which moves the upload.
+                $hasAudio = $type === 'video' ? app(Mp4Video::class)->hasAudioTrack((string) $fileOrUrl->getRealPath()) : null;
                 $storedPath = app(ImageOptimizer::class)->store($fileOrUrl, 'products', alwaysWebp: true);
                 $storedFiles[] = $storedPath;
                 $path = '/storage/'.$storedPath;
             }
 
-            $media[$i] = ['path' => $path, 'type' => $type, ...$this->storePoster($type, $posters, $i, $storedFiles)];
+            $media[$i] = [
+                'path' => $path,
+                'type' => $type,
+                ...$this->storePoster($type, $posters, $i, $storedFiles),
+                'uploaded' => $fileOrUrl instanceof UploadedFile,
+                'has_audio' => $hasAudio,
+            ];
         }
 
         return $media;
@@ -856,16 +872,17 @@ class ProductController extends Controller
      * it already had (matched by the video's path) when the form asked to
      * keep it; a dropped thumbnail leaves the disk like a dropped photo.
      *
-     * @param  array<int, array{path: string|null, type: string, poster: string|null, keep_poster: bool}>  $media
+     * @param  array<int, array{path: string|null, type: string, poster: string|null, keep_poster: bool, uploaded?: bool, has_audio?: bool|null}>  $media
      * @param  array<int, string|null>  $mediaTags
      * @param  array<string, ProductVariant>  $variantsByKey
      * @param  array<int, string|null>|null  $mediaAlts  null when the form sent no alt text at all
      */
-    private function syncMedia(Product $product, array $media, array $mediaTags, array $variantsByKey, ?int $primaryIndex = null, ?int $hoverIndex = null, ?array $mediaAlts = null): void
+    private function syncMedia(Product $product, array $media, array $mediaTags, array $variantsByKey, ?int $primaryIndex = null, ?int $hoverIndex = null, ?array $mediaAlts = null, ?array $mediaMuted = null): void
     {
         $existing = $product->media()->orderBy('sort_order')->orderBy('id')->get();
         $altByPath = $existing->pluck('alt', 'path')->all();
         $posterByPath = $existing->where('type', 'video')->pluck('poster', 'path')->all();
+        $videosByPath = $existing->where('type', 'video')->keyBy('path');
 
         $media = array_map(fn (array $item): array => [
             ...$item,
@@ -918,6 +935,7 @@ class ProductController extends Controller
                 ...$this->resolveMediaTag($mediaTags[$i] ?? null, $variantsByKey),
                 'path' => $item['path'],
                 'poster' => $item['poster'],
+                ...$this->videoSound($item, $videosByPath->get($item['path']), $mediaMuted, $i),
                 'type' => $item['type'],
                 'alt' => $item['type'] === 'image' && $item['path'] !== self::PLACEHOLDER_IMAGE ? $alt : null,
                 'is_primary' => $i === $primaryIndex,
@@ -927,6 +945,33 @@ class ProductController extends Controller
         }
 
         $this->touchWhenMediaChanged($product, $existing->all(), $created);
+    }
+
+    /**
+     * DISC-157: a video's sound settings. A video known to have no audio
+     * track is always muted. Otherwise the form's choice for its position
+     * (`media_muted`) wins; without one, a kept video keeps its own setting
+     * and a new upload plays with sound (owner default). A kept video keeps
+     * what is known about its audio. Images get the column defaults.
+     *
+     * @param  array{type: string, uploaded?: bool, has_audio?: bool|null}  $item
+     * @param  array<int, mixed>|null  $mediaMuted
+     * @return array{is_muted: bool, has_audio: bool|null}
+     */
+    private function videoSound(array $item, ?ProductMedia $kept, ?array $mediaMuted, int $index): array
+    {
+        if ($item['type'] !== 'video') {
+            return ['is_muted' => true, 'has_audio' => null];
+        }
+
+        $uploaded = $item['uploaded'] ?? false;
+        $hasAudio = $uploaded ? ($item['has_audio'] ?? null) : $kept?->has_audio;
+        $chosen = $mediaMuted !== null && isset($mediaMuted[$index]) ? filter_var($mediaMuted[$index], FILTER_VALIDATE_BOOLEAN) : null;
+
+        return [
+            'is_muted' => $hasAudio === false || ($chosen ?? ($uploaded || $kept === null ? false : $kept->is_muted)),
+            'has_audio' => $hasAudio,
+        ];
     }
 
     /**
@@ -944,6 +989,7 @@ class ProductController extends Controller
             'path' => $item->path,
             'poster' => $item->poster,
             'type' => $item->type,
+            'is_muted' => (bool) $item->is_muted,
             'alt' => $item->alt,
             'is_primary' => (bool) $item->is_primary,
             'is_hover' => (bool) $item->is_hover,
