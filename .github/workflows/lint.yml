@@ -53,3 +53,13 @@ jobs:
 
       - name: TypeScript
         run: npm run types:check
+
+      # DISC-165: known security advisories in the installed packages,
+      # report-only. A finding leaves a warning on this run (and its log
+      # lists the advisories) but never fails the job; this workflow doesn't
+      # gate deploys either. Abandoned packages are listed, not flagged.
+      - name: Composer security audit (report only)
+        run: composer audit --locked --abandoned=report || echo "::warning title=Composer security audit::Advisories found in composer.lock; see this step's log."
+
+      - name: npm security audit (report only)
+        run: npm audit --omit=dev || echo "::warning title=npm security audit::Advisories found in the production npm packages; see this step's log."
