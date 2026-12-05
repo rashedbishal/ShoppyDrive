@@ -59,7 +59,7 @@ class SubCategoryController extends Controller
     {
         $data = $request->validated();
         if ($request->hasFile('image')) {
-            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'sub-categories');
+            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'sub-categories', alwaysWebp: true);
         } else {
             $data['image'] = '/placeholder.svg';
         }
@@ -90,7 +90,7 @@ class SubCategoryController extends Controller
     {
         $data = $request->validated();
         if ($request->hasFile('image')) {
-            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'sub-categories');
+            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'sub-categories', alwaysWebp: true);
         } else {
             unset($data['image']);
         }

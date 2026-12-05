@@ -1,5 +1,6 @@
 import { Film, ImagePlus, X } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
+import { ADMIN_IMAGE_ACCEPT, needsBrowserConversion, prepareAdminImage } from '@/lib/admin-image-format';
 import { cn, isVideoUrl } from '@/lib/utils';
 
 interface MediaUploadProps {
@@ -38,6 +39,7 @@ export function MediaUpload({
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [preview, setPreview] = useState<string | null>(null);
     const [sizeError, setSizeError] = useState<string | null>(null);
+    const [converting, setConverting] = useState(false);
     const isVideo = value ? isVideoSource(value) : false;
 
     useEffect(() => {
@@ -56,7 +58,7 @@ export function MediaUpload({
         return () => URL.revokeObjectURL(objectUrl);
     }, [value]);
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) {
             return;
@@ -76,7 +78,36 @@ export function MediaUpload({
         }
 
         setSizeError(null);
-        onChange(file);
+
+        // DISC-159: a HEIC/TIFF photo is converted here first (the server
+        // saves every admin image as WebP but can't read these two).
+        if (!needsBrowserConversion(file)) {
+            onChange(file);
+
+            return;
+        }
+
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+
+        setConverting(true);
+
+        try {
+            const converted = await prepareAdminImage(file);
+
+            if (converted.size > maxSizeMb * 1024 * 1024) {
+                setSizeError(`That photo is too large once converted — the limit is ${maxSizeMb}MB.`);
+
+                return;
+            }
+
+            onChange(converted);
+        } catch (conversionError) {
+            setSizeError((conversionError as Error).message);
+        } finally {
+            setConverting(false);
+        }
     };
 
     const handleRemove = (e: React.MouseEvent) => {
@@ -140,9 +171,9 @@ export function MediaUpload({
                         <div className="rounded-full bg-slate-100 p-3">
                             <ImagePlus className="size-6 text-slate-400" />
                         </div>
-                        <p className="text-sm font-medium">Click to upload an image or video</p>
+                        <p className="text-sm font-medium">{converting ? 'Converting photo…' : 'Click to upload an image or video'}</p>
                         <p className="text-xs text-slate-600">
-                            JPG, PNG, WEBP, MP4, WEBM (max {maxSizeMb}MB
+                            Any photo format (saved as WebP), MP4, WEBM (max {maxSizeMb}MB
                             {maxVideoSizeMb !== undefined && `; videos max ${maxVideoSizeMb}MB`})
                         </p>
                     </div>
@@ -152,7 +183,7 @@ export function MediaUpload({
                     type="file"
                     ref={fileInputRef}
                     className="hidden"
-                    accept="image/*,video/*"
+                    accept={`${ADMIN_IMAGE_ACCEPT},video/*`}
                     onChange={handleFileChange}
                 />
             </div>

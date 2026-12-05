@@ -171,8 +171,8 @@ test('an invalid video thumbnail is refused and nothing is saved', function (Clo
     expect(Product::query()->count())->toBe(0)
         ->and(Storage::disk('public')->allFiles())->toBe([]);
 })->with([
-    'not an image' => [fn () => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf'), 'The video thumbnail must be a JPEG, PNG or WebP image.'],
-    'a GIF' => [fn () => UploadedFile::fake()->image('still.gif'), 'The video thumbnail must be a JPEG, PNG or WebP image.'],
+    'not an image' => [fn () => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf'), 'The video thumbnail must be a JPEG, PNG, WebP, AVIF or BMP image.'],
+    'a GIF' => [fn () => UploadedFile::fake()->image('still.gif'), 'The video thumbnail must be a JPEG, PNG, WebP, AVIF or BMP image.'],
     'over 5MB' => [fn () => UploadedFile::fake()->image('still.jpg')->size(5 * 1024 + 1), 'Video thumbnails must be 5MB or smaller.'],
 ]);
 

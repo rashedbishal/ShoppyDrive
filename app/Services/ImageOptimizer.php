@@ -24,6 +24,10 @@ use Throwable;
  * index moved in front of its data first (DISC-71, Mp4Video) so a browser
  * can start playing it before the whole file arrives; the video itself is
  * not re-encoded.
+ *
+ * DISC-159: admin uploads pass `alwaysWebp`, so a JPEG, PNG, AVIF or BMP is
+ * stored as WebP even when that comes out larger; customer uploads (avatars,
+ * review photos) keep the smaller-file rule above.
  */
 class ImageOptimizer
 {
@@ -49,17 +53,24 @@ class ImageOptimizer
      *
      * @param  int|null  $maxSide  longest side to fit within; null picks the
      *                             directory's default (MAX_SIDE / WIDE_MAX_SIDE)
+     * @param  bool  $alwaysWebp  DISC-159 (admin uploads): a JPEG, PNG, AVIF or
+     *                            BMP is stored as WebP even when the WebP
+     *                            comes out larger. A WebP upload is treated
+     *                            exactly as without it, and a GIF, video or
+     *                            image GD can't decode is still stored as
+     *                            uploaded.
      *
      * @throws RuntimeException when the file can't be written.
      */
-    public function store(UploadedFile $file, string $directory, ?int $maxSide = null): string
+    public function store(UploadedFile $file, string $directory, ?int $maxSide = null, bool $alwaysWebp = false): string
     {
         $maxSide ??= in_array($directory, self::WIDE_DIRECTORIES, true) ? self::WIDE_MAX_SIDE : self::MAX_SIDE;
         $path = (string) $file->getRealPath();
         $webp = function_exists('imagewebp') ? $this->encode($path, $maxSide, IMAGETYPE_WEBP) : null;
+        $convertRegardlessOfSize = $alwaysWebp && (@getimagesize($path)[2] ?? null) !== IMAGETYPE_WEBP;
 
         // A small, already-compressed file can come out larger as WebP.
-        if ($webp !== null && strlen($webp) < (int) $file->getSize()) {
+        if ($webp !== null && ($convertRegardlessOfSize || strlen($webp) < (int) $file->getSize())) {
             $storedPath = $directory.'/'.Str::random(40).'.webp';
 
             if (Storage::disk('public')->put($storedPath, $webp)) {
@@ -216,10 +227,15 @@ class ImageOptimizer
             return null;
         }
 
+        // DISC-159: AVIF and BMP only when this host's GD can read them;
+        // otherwise the upload is stored as it came, like any other file
+        // GD can't decode.
         $image = match ($info[2]) {
             IMAGETYPE_JPEG => @imagecreatefromjpeg($absolutePath),
             IMAGETYPE_PNG => @imagecreatefrompng($absolutePath),
             IMAGETYPE_WEBP => @imagecreatefromwebp($absolutePath),
+            IMAGETYPE_AVIF => function_exists('imagecreatefromavif') ? @imagecreatefromavif($absolutePath) : false,
+            IMAGETYPE_BMP => function_exists('imagecreatefrombmp') ? @imagecreatefrombmp($absolutePath) : false,
             default => false,
         };
 

@@ -487,7 +487,7 @@ class SettingController extends Controller
 
         // Resized and re-encoded (WebP where it comes out smaller) so the
         // overlay never has to download and decode an oversized original.
-        $path = app(ImageOptimizer::class)->store($request->file('loading_logo'), 'logos', LoadingScreenSettings::LOGO_STORED_MAX_SIDE);
+        $path = app(ImageOptimizer::class)->store($request->file('loading_logo'), 'logos', LoadingScreenSettings::LOGO_STORED_MAX_SIDE, alwaysWebp: true);
         Setting::updateOrCreate(['key' => 'loading_logo'], ['value' => '/storage/'.$path, 'group' => 'general']);
     }
 

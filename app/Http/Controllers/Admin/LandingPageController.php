@@ -303,10 +303,10 @@ class LandingPageController extends Controller
     /** Stores one extra hero-carousel image and returns its public path for the page builder to save. */
     public function uploadSlide(Request $request, LandingPage $landingPage): JsonResponse
     {
-        $request->validate(['image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp,gif', 'max:8192']]);
+        $request->validate(['image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp,gif,avif,bmp', 'max:8192']]);
 
         return response()->json([
-            'path' => '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'landing-slides'),
+            'path' => '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'landing-slides', alwaysWebp: true),
         ]);
     }
 
@@ -318,12 +318,12 @@ class LandingPageController extends Controller
     public function uploadTestimonialImage(Request $request, LandingPage $landingPage): JsonResponse
     {
         $request->validate(
-            ['image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:100']],
+            ['image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp,avif,bmp', 'max:100']],
             ['image.max' => 'Each image must be 100 KB or smaller (50 KB is ideal). Compress it, or export it as WebP or JPG, and try again.'],
         );
 
         return response()->json([
-            'path' => '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'landing-testimonials'),
+            'path' => '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'landing-testimonials', alwaysWebp: true),
         ]);
     }
 

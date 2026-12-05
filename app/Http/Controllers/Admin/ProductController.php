@@ -569,7 +569,7 @@ class ProductController extends Controller
                 $path = $fileOrUrl;
             } else {
                 $type = str_starts_with((string) $fileOrUrl->getMimeType(), 'video/') ? 'video' : 'image';
-                $storedPath = app(ImageOptimizer::class)->store($fileOrUrl, 'products');
+                $storedPath = app(ImageOptimizer::class)->store($fileOrUrl, 'products', alwaysWebp: true);
                 $storedFiles[] = $storedPath;
                 $path = '/storage/'.$storedPath;
             }
@@ -600,7 +600,7 @@ class ProductController extends Controller
         $poster = $posters[$index] ?? null;
 
         if ($poster instanceof UploadedFile) {
-            $storedPath = app(ImageOptimizer::class)->store($poster, 'products');
+            $storedPath = app(ImageOptimizer::class)->store($poster, 'products', alwaysWebp: true);
             $storedFiles[] = $storedPath;
 
             return ['poster' => '/storage/'.$storedPath, 'keep_poster' => false];

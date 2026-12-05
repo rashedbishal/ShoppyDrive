@@ -29,10 +29,10 @@ class ContentImageController extends Controller
         abort_unless($this->canUseRichTextEditor(Auth::guard('admin')->user()), 403);
 
         $request->validate([
-            'image' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,gif', 'max:5120'],
+            'image' => ['required', 'file', 'mimes:jpg,jpeg,png,webp,gif,avif,bmp', 'max:5120'],
         ]);
 
-        $path = app(ImageOptimizer::class)->store($request->file('image'), 'content-images');
+        $path = app(ImageOptimizer::class)->store($request->file('image'), 'content-images', alwaysWebp: true);
 
         return response()->json(['url' => '/storage/'.$path]);
     }

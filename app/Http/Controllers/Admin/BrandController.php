@@ -51,7 +51,7 @@ class BrandController extends Controller
     {
         $data = $request->validated();
         if ($request->hasFile('logo')) {
-            $data['logo'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('logo'), 'brands');
+            $data['logo'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('logo'), 'brands', alwaysWebp: true);
         }
         $data['slug'] = $data['slug'] ?? Str::slug($data['name']);
         $data['is_active'] = $data['is_active'] ?? true;
@@ -73,7 +73,7 @@ class BrandController extends Controller
     {
         $data = $request->validated();
         if ($request->hasFile('logo')) {
-            $data['logo'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('logo'), 'brands');
+            $data['logo'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('logo'), 'brands', alwaysWebp: true);
         }
         $data['is_active'] = $data['is_active'] ?? false;
         $brand->update($data);

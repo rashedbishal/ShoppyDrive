@@ -52,7 +52,7 @@ class PromotionalBannerController extends Controller
         ]);
 
         if ($request->hasFile('image')) {
-            $validated['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'promotional-banners');
+            $validated['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'promotional-banners', alwaysWebp: true);
         } else {
             $validated['image'] = '/placeholder.svg';
         }
@@ -96,7 +96,7 @@ class PromotionalBannerController extends Controller
         }
 
         if ($request->hasFile('image')) {
-            $validated['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'promotional-banners');
+            $validated['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'promotional-banners', alwaysWebp: true);
         } elseif (blank($validated['image'] ?? null)) {
             // The admin cleared the image without picking a replacement — RasterImageOrUrl
             // accepts a blank value as "keep as-is", so an empty string here means the

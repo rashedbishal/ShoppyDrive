@@ -45,7 +45,7 @@ class ProductRequest extends FormRequest
     private const MAX_ALT_LENGTH = 125;
 
     /** DISC-107: video thumbnails are still images (no GIF), like hero slide posters. */
-    private const array POSTER_MIMES = ['image/jpeg', 'image/png', 'image/webp'];
+    private const array POSTER_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/bmp', 'image/x-ms-bmp'];
 
     /** Attributes one product can build variants from (each multiplies the combinations). */
     private const MAX_VARIANT_ATTRIBUTES = 5;
@@ -157,12 +157,12 @@ class ProductRequest extends FormRequest
                 // getMimeType() sniffs the real file content via finfo,
                 // not the client-supplied filename or Content-Type header.
                 $mime = (string) $value->getMimeType();
-                $allowedImageMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+                $allowedImageMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/bmp', 'image/x-ms-bmp'];
                 $isImage = in_array($mime, $allowedImageMimes, true);
                 $isVideo = str_starts_with($mime, 'video/');
 
                 if (! $isImage && ! $isVideo) {
-                    $fail('The '.$attribute.' must be a JPEG, PNG, WebP, GIF image, or a video.');
+                    $fail('The '.$attribute.' must be a JPEG, PNG, WebP, GIF, AVIF or BMP image, or a video.');
 
                     return;
                 }
@@ -206,7 +206,7 @@ class ProductRequest extends FormRequest
                 }
 
                 if (! in_array((string) $value->getMimeType(), self::POSTER_MIMES, true)) {
-                    $fail('The video thumbnail must be a JPEG, PNG or WebP image.');
+                    $fail('The video thumbnail must be a JPEG, PNG, WebP, AVIF or BMP image.');
 
                     return;
                 }

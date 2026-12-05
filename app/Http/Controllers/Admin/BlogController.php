@@ -53,7 +53,7 @@ class BlogController extends Controller
         $data['slug'] = Str::slug($data['slug']);
 
         if ($request->hasFile('featured_image')) {
-            $data['featured_image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('featured_image'), 'blogs');
+            $data['featured_image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('featured_image'), 'blogs', alwaysWebp: true);
         }
 
         $data = AdminDateTime::fieldsFromInput($data, ['published_at']);
@@ -83,7 +83,7 @@ class BlogController extends Controller
         $data['slug'] = Str::slug($data['slug']);
 
         if ($request->hasFile('featured_image')) {
-            $data['featured_image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('featured_image'), 'blogs');
+            $data['featured_image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('featured_image'), 'blogs', alwaysWebp: true);
         } else {
             unset($data['featured_image']);
         }

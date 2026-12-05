@@ -212,7 +212,7 @@ export default function HeroSlideCreate({ max_video_mb }: Props) {
                                                 clearErrors('image');
                                             }}
                                             error={errors.image}
-                                            hint={`Image: 1920×1080px (16:9) landscape, minimum 1600×800px, WebP format, under 100 KB. Video: 1280×720px (16:9) at most, MP4 (H.264) format, ${max_video_mb} MB at most, no audio needed since it autoplays muted on loop — keep clips short (5–10s). ${VIDEO_HOW_TO} The media fills the full-width hero and crops to this ratio on smaller screens.`}
+                                            hint={`Image: 1920×1080px (16:9) landscape, minimum 1600×800px, under 100 KB, any photo format (saved as WebP). Video: 1280×720px (16:9) at most, MP4 (H.264) format, ${max_video_mb} MB at most, no audio needed since it autoplays muted on loop — keep clips short (5–10s). ${VIDEO_HOW_TO} The media fills the full-width hero and crops to this ratio on smaller screens.`}
                                             maxVideoSizeMb={max_video_mb}
                                             previewClassName="h-56"
                                         />

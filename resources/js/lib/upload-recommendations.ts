@@ -19,7 +19,7 @@ export function recommendedVideo(maxMb: number): string {
 export const VIDEO_HOW_TO =
     'To make one: open the video in the free HandBrake app, choose the "Fast 720p30" preset, tick "Web Optimized", remove the audio track, and save.';
 
-/** e.g. imageRecommendation('1280 × 720 px (16:9)') */
+/** e.g. imageRecommendation('1280 × 720 px (16:9)'). DISC-159: any photo format is accepted and saved as WebP. */
 export function imageRecommendation(dimensions: string): string {
-    return `Recommended: WebP format, ${dimensions}, under ${RECOMMENDED_IMAGE_MAX_KB} KB.`;
+    return `Recommended: ${dimensions}, under ${RECOMMENDED_IMAGE_MAX_KB} KB. Any photo format is fine; it's saved as WebP.`;
 }

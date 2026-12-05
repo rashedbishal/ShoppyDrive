@@ -1,6 +1,10 @@
 import { ArrowLeft, ArrowRight, Plus, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { CharCount } from '@/components/ui/char-count';
+import {
+    ADMIN_IMAGE_ACCEPT,
+    prepareAdminImage,
+} from '@/lib/admin-image-format';
 import { imageRecommendation } from '@/lib/upload-recommendations';
 
 /** Loosely typed on purpose: the page builder's `sections` is one free-form JSON blob. */
@@ -125,8 +129,9 @@ export function HeroExtras({
         setUploadError(null);
 
         try {
+            // DISC-159: HEIC/TIFF are converted here first; the server saves every image as WebP.
             const body = new FormData();
-            body.append('image', file);
+            body.append('image', await prepareAdminImage(file));
             const response = await fetch(
                 route('admin.landing-pages.slides.store', pageId),
                 {
@@ -142,7 +147,7 @@ export function HeroExtras({
 
             if (!response.ok) {
                 throw new Error(
-                    'Upload failed. Use a JPG, PNG, WebP or GIF under 8MB.',
+                    'Upload failed. Use a photo (JPG, PNG, WebP, GIF, AVIF, BMP, HEIC or TIFF) under 8MB.',
                 );
             }
 
@@ -428,7 +433,7 @@ export function HeroExtras({
                         <input
                             ref={fileRef}
                             type="file"
-                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            accept={ADMIN_IMAGE_ACCEPT}
                             className="hidden"
                             onChange={(e) => {
                                 const file = e.target.files?.[0];
@@ -1106,7 +1111,7 @@ export function TestimonialImagesEditor({
                 TESTIMONIAL_IMAGE_LIMIT - images.length,
             )) {
                 const body = new FormData();
-                body.append('image', file);
+                body.append('image', await prepareAdminImage(file));
                 const response = await fetch(
                     route(
                         'admin.landing-pages.testimonial-images.store',
@@ -1125,7 +1130,7 @@ export function TestimonialImagesEditor({
 
                 if (!response.ok) {
                     throw new Error(
-                        `"${file.name}" could not be uploaded. Use a JPG, PNG or WebP under ${TESTIMONIAL_IMAGE_MAX_KB} KB.`,
+                        `"${file.name}" could not be uploaded. Use a photo (JPG, PNG, WebP, AVIF, BMP, HEIC or TIFF) under ${TESTIMONIAL_IMAGE_MAX_KB} KB.`,
                     );
                 }
 
@@ -1287,7 +1292,7 @@ export function TestimonialImagesEditor({
                             ref={fileRef}
                             type="file"
                             multiple
-                            accept="image/jpeg,image/png,image/webp"
+                            accept={ADMIN_IMAGE_ACCEPT}
                             className="hidden"
                             onChange={(e) => {
                                 const files = Array.from(e.target.files ?? []);

@@ -23,7 +23,7 @@ class BlogRequest extends FormRequest
             'slug' => ['required', 'string', 'max:150', 'unique:blogs,slug,'.($blogId ?? 'NULL').',id'],
             'excerpt' => ['nullable', 'string', 'max:400'],
             'content' => ['required', 'string', 'max:50000'],
-            'featured_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'featured_image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,avif,bmp', 'max:5120'],
             'author_name' => ['nullable', 'string', 'max:80'],
             'meta_title' => ['nullable', 'string', 'max:70'],
             'meta_description' => ['nullable', 'string', 'max:160'],

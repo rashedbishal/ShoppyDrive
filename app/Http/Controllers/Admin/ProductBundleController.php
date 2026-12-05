@@ -60,7 +60,7 @@ class ProductBundleController extends Controller
         $data['sort_order'] = (ProductBundle::max('sort_order') ?? -1) + 1;
 
         if (request()->hasFile('image')) {
-            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'product-bundles');
+            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'product-bundles', alwaysWebp: true);
         } else {
             $data['image'] = '/placeholder.svg';
         }
@@ -97,7 +97,7 @@ class ProductBundleController extends Controller
         $data['is_active'] = $data['is_active'] ?? false;
 
         if ($request->hasFile('image')) {
-            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'product-bundles');
+            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'product-bundles', alwaysWebp: true);
         } else {
             unset($data['image']);
         }

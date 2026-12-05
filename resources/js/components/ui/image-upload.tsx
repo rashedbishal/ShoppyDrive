@@ -1,5 +1,6 @@
 import { ImagePlus, X } from 'lucide-react';
 import React, { useRef, useState, useEffect } from 'react';
+import { ADMIN_IMAGE_ACCEPT, needsBrowserConversion, prepareAdminImage } from '@/lib/admin-image-format';
 import { cn } from '@/lib/utils';
 
 interface ImageUploadProps {
@@ -15,12 +16,19 @@ interface ImageUploadProps {
      * which nothing enforces — the matching server rule lives per form.
      */
     maxSizeMb?: number;
+    /**
+     * DISC-159: HEIC/TIFF photos are converted in the browser before upload
+     * (the server saves every admin image as WebP). Off for the site logo
+     * and favicon, which keep their own format.
+     */
+    convertFormats?: boolean;
 }
 
-export function ImageUpload({ value, onChange, error, hint, className, previewClassName, maxSizeMb }: ImageUploadProps): React.JSX.Element {
+export function ImageUpload({ value, onChange, error, hint, className, previewClassName, maxSizeMb, convertFormats = true }: ImageUploadProps): React.JSX.Element {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const [preview, setPreview] = useState<string | null>(null);
     const [sizeError, setSizeError] = useState<string | null>(null);
+    const [converting, setConverting] = useState(false);
     const shownError = sizeError ?? error;
 
     useEffect(() => {
@@ -38,7 +46,7 @@ export function ImageUpload({ value, onChange, error, hint, className, previewCl
         }
     }, [value]);
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files.length > 0) {
             const file = e.target.files[0];
 
@@ -49,7 +57,31 @@ export function ImageUpload({ value, onChange, error, hint, className, previewCl
             }
 
             setSizeError(null);
-            onChange(file);
+
+            if (!convertFormats || !needsBrowserConversion(file)) {
+                onChange(file);
+
+                return;
+            }
+
+            e.target.value = '';
+            setConverting(true);
+
+            try {
+                const converted = await prepareAdminImage(file);
+
+                if (maxSizeMb !== undefined && converted.size > maxSizeMb * 1024 * 1024) {
+                    setSizeError(`That photo is ${(converted.size / 1024 / 1024).toFixed(1)}MB once converted — the limit is ${maxSizeMb}MB.`);
+
+                    return;
+                }
+
+                onChange(converted);
+            } catch (conversionError) {
+                setSizeError((conversionError as Error).message);
+            } finally {
+                setConverting(false);
+            }
         }
     };
 
@@ -97,8 +129,10 @@ export function ImageUpload({ value, onChange, error, hint, className, previewCl
                         <div className="rounded-full bg-slate-100 p-3">
                             <ImagePlus className="size-6 text-slate-400" />
                         </div>
-                        <p className="text-sm font-medium">Click to upload image</p>
-                        <p className="text-xs text-slate-600">JPG, PNG, WEBP (max {maxSizeMb ?? 2}MB)</p>
+                        <p className="text-sm font-medium">{converting ? 'Converting photo…' : 'Click to upload image'}</p>
+                        <p className="text-xs text-slate-600">
+                            {convertFormats ? 'Any photo format, saved as WebP' : 'JPG, PNG, WEBP'} (max {maxSizeMb ?? 2}MB)
+                        </p>
                     </div>
                 )}
                 
@@ -106,7 +140,7 @@ export function ImageUpload({ value, onChange, error, hint, className, previewCl
                     type="file"
                     ref={fileInputRef}
                     className="hidden"
-                    accept="image/*"
+                    accept={convertFormats ? ADMIN_IMAGE_ACCEPT : 'image/*'}
                     onChange={handleFileChange}
                 />
             </div>

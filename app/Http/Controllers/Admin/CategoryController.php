@@ -60,7 +60,7 @@ class CategoryController extends Controller
     {
         $data = $request->validated();
         if ($request->hasFile('image')) {
-            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'categories');
+            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'categories', alwaysWebp: true);
         } else {
             $data['image'] = '/placeholder.svg';
         }
@@ -83,7 +83,7 @@ class CategoryController extends Controller
     {
         $data = $request->validated();
         if ($request->hasFile('image')) {
-            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'categories');
+            $data['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'categories', alwaysWebp: true);
         } else {
             unset($data['image']);
         }

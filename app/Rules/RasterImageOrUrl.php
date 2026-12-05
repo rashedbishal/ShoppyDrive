@@ -22,7 +22,7 @@ use Illuminate\Http\UploadedFile;
 class RasterImageOrUrl implements ValidationRule
 {
     /** @var list<string> */
-    private const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    private const ALLOWED_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'image/bmp', 'image/x-ms-bmp'];
 
     /** SEC-018: the same 5 MB limit as blog and product images. */
     private const MAX_KILOBYTES = 5120;
@@ -48,7 +48,7 @@ class RasterImageOrUrl implements ValidationRule
         }
 
         if (! in_array($value->getMimeType(), self::ALLOWED_MIMES, true)) {
-            $fail('The '.$attribute.' must be a JPEG, PNG, WebP, or GIF image.');
+            $fail('The '.$attribute.' must be a JPEG, PNG, WebP, GIF, AVIF or BMP image.');
 
             return;
         }

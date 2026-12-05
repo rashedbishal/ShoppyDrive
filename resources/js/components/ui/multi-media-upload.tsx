@@ -1,6 +1,13 @@
 import { Film, ImagePlus, MousePointer2, Star, X } from 'lucide-react';
 import React, { useRef, useState, useEffect } from 'react';
 import { imageRecommendation, recommendedVideo, VIDEO_HOW_TO } from '@/lib/upload-recommendations';
+import {
+    ADMIN_IMAGE_ACCEPT,
+    ADMIN_IMAGE_TYPES,
+    isAdminImageFile,
+    needsBrowserConversion,
+    prepareAdminImage,
+} from '@/lib/admin-image-format';
 import { cn } from '@/lib/utils';
 import { captureVideoFrame, isVideoItem, mediaSourceKey } from '@/lib/video-frame';
 
@@ -15,11 +22,10 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** Used only when no `maxVideoMb` is passed: the default product video limit (VideoUploadLimits). */
 const DEFAULT_MAX_VIDEO_MB = 10;
 const MAX_NEW_UPLOADS = 10;
-const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 /** DISC-98: mirrors ProductRequest::MAX_ALT_LENGTH. */
 const MAX_ALT_LENGTH = 125;
-/** DISC-107: mirrors ProductRequest::POSTER_MIMES and its 5MB cap. */
-const ALLOWED_POSTER_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+/** DISC-107: mirrors ProductRequest::POSTER_MIMES and its 5MB cap (DISC-159: every still format but GIF). */
+const ALLOWED_POSTER_TYPES = ADMIN_IMAGE_TYPES.filter((type) => type !== 'image/gif');
 const MAX_POSTER_BYTES = 5 * 1024 * 1024;
 
 interface MultiMediaUploadProps {
@@ -81,9 +87,16 @@ export function MultiMediaUpload({
     const onPosterChangeRef = useRef(onPosterChange);
     const [clientError, setClientError] = useState<string | null>(null);
     const displayedError = clientError ?? error;
+    /** DISC-159: a HEIC/TIFF photo is being converted before it's added. */
+    const [converting, setConverting] = useState(false);
+    /** The latest list, for adding files once a conversion finishes. */
+    const valueRef = useRef(value);
+    const onChangeRef = useRef(onChange);
 
     useEffect(() => {
         onPosterChangeRef.current = onPosterChange;
+        valueRef.current = value;
+        onChangeRef.current = onChange;
     });
 
     // DISC-107: a video without a thumbnail gets one from its own frame. A
@@ -140,7 +153,7 @@ export function MultiMediaUpload({
         posterInputRef.current?.click();
     };
 
-    const handlePosterFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handlePosterFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         setClientError(null);
         const file = e.target.files?.[0];
         const item = posterTarget.current;
@@ -150,8 +163,8 @@ export function MultiMediaUpload({
             return;
         }
 
-        if (!ALLOWED_POSTER_TYPES.includes(file.type)) {
-            setClientError(`"${file.name}" isn't a JPEG, PNG or WebP image.`);
+        if (!isAdminImageFile(file, ALLOWED_POSTER_TYPES)) {
+            setClientError(`"${file.name}" isn't a supported still image (no GIF).`);
 
             return;
         }
@@ -162,7 +175,26 @@ export function MultiMediaUpload({
             return;
         }
 
-        onPosterChange?.(item, file);
+        let prepared: File;
+        setConverting(needsBrowserConversion(file));
+
+        try {
+            prepared = await prepareAdminImage(file);
+        } catch (conversionError) {
+            setClientError((conversionError as Error).message);
+
+            return;
+        } finally {
+            setConverting(false);
+        }
+
+        if (prepared.size > MAX_POSTER_BYTES) {
+            setClientError(`"${file.name}" is larger than 5MB once converted. Please choose a smaller thumbnail.`);
+
+            return;
+        }
+
+        onPosterChangeRef.current?.(item, prepared);
     };
 
     useEffect(() => {
@@ -194,7 +226,7 @@ export function MultiMediaUpload({
         };
     }, [value]);
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         setClientError(null);
 
         if (!e.target.files || e.target.files.length === 0) {
@@ -219,7 +251,7 @@ export function MultiMediaUpload({
 
         for (const file of newFiles) {
             const isVideo = file.type.startsWith('video/');
-            const isImage = ALLOWED_IMAGE_TYPES.includes(file.type);
+            const isImage = !isVideo && isAdminImageFile(file);
 
             if (!isImage && !isVideo) {
                 setClientError(`"${file.name}" isn't a supported image or video type.`);
@@ -244,8 +276,32 @@ export function MultiMediaUpload({
             }
         }
 
-        onChange([...value, ...newFiles]);
         resetInput();
+
+        // DISC-159: HEIC/TIFF photos are converted here first (the server
+        // can't read them); every other file is added exactly as picked.
+        let prepared: File[];
+        setConverting(newFiles.some(needsBrowserConversion));
+
+        try {
+            prepared = await Promise.all(newFiles.map(prepareAdminImage));
+        } catch (conversionError) {
+            setClientError((conversionError as Error).message);
+
+            return;
+        } finally {
+            setConverting(false);
+        }
+
+        const tooLarge = prepared.find((file, index) => file !== newFiles[index] && file.size > MAX_IMAGE_BYTES);
+
+        if (tooLarge) {
+            setClientError(`"${tooLarge.name}" is larger than 5MB once converted. Please choose a smaller image.`);
+
+            return;
+        }
+
+        onChangeRef.current([...valueRef.current, ...prepared]);
     };
 
     const handleRemove = (indexToRemove: number) => {
@@ -373,7 +429,7 @@ export function MultiMediaUpload({
                             </p>
                             <button
                                 type="button"
-                                title="Upload your own still image for this video (JPG, PNG or WebP, 5MB at most)"
+                                title="Upload your own still image for this video (any photo format except GIF, 5MB at most)"
                                 onClick={() => choosePoster(preview.item)}
                                 className="flex w-full items-center justify-center gap-1 rounded-lg border border-slate-200 px-1 py-1 text-[10px] font-semibold text-slate-600 transition-colors hover:border-slate-300"
                             >
@@ -417,7 +473,9 @@ export function MultiMediaUpload({
                     <div className="rounded-full bg-slate-100 p-2.5">
                         <ImagePlus className="size-5 text-slate-400" />
                     </div>
-                    <p className="mt-1.5 text-xs leading-tight font-medium text-slate-600">Add Media</p>
+                    <p className="mt-1.5 text-xs leading-tight font-medium text-slate-600">
+                        {converting ? 'Converting photo…' : 'Add Media'}
+                    </p>
                     <p className="text-[10px] leading-tight text-slate-600">Images or Videos</p>
                 </div>
             </div>
@@ -464,7 +522,7 @@ export function MultiMediaUpload({
                 type="file"
                 ref={fileInputRef}
                 className="hidden"
-                accept="image/*,video/*"
+                accept={`${ADMIN_IMAGE_ACCEPT},video/*`}
                 multiple
                 onChange={handleFileChange}
             />
@@ -474,7 +532,7 @@ export function MultiMediaUpload({
                     type="file"
                     ref={posterInputRef}
                     className="hidden"
-                    accept={ALLOWED_POSTER_TYPES.join(',')}
+                    accept={`${ALLOWED_POSTER_TYPES.join(',')},.heic,.heif,.tif,.tiff`}
                     onChange={handlePosterFileChange}
                 />
             )}

@@ -444,6 +444,7 @@ export default function SettingsEdit({
                                     value={data.logo}
                                     onChange={(file) => setData('logo', file)}
                                     previewClassName="h-32"
+                                    convertFormats={false}
                                 />
                             </SettingsField>
                             <SettingsField
@@ -567,6 +568,7 @@ export default function SettingsEdit({
                                     }
                                     previewClassName="h-20"
                                     maxSizeMb={0.5}
+                                    convertFormats={false}
                                 />
                             </SettingsField>
                             <SettingsField

@@ -19,13 +19,13 @@ use Inertia\Response;
 class HeroSlideController extends Controller
 {
     /** Extensions accepted for the slide's media file — still images or a short video. */
-    private const MEDIA_EXTENSIONS = 'jpg,jpeg,png,webp,gif,mp4,webm,mov';
+    private const MEDIA_EXTENSIONS = 'jpg,jpeg,png,webp,gif,avif,bmp,mp4,webm,mov';
 
     /** Still images only; a video's limit is the admin's setting (VideoUploadLimits). */
     private const MEDIA_MAX_KILOBYTES = 15360; // 15MB
 
     /** IMG-F3: the poster is a still image (any format ImageOptimizer turns into WebP). */
-    private const string POSTER_EXTENSIONS = 'jpg,jpeg,png,webp';
+    private const string POSTER_EXTENSIONS = 'jpg,jpeg,png,webp,avif,bmp';
 
     private const int POSTER_MAX_KILOBYTES = 5120;
 
@@ -60,7 +60,7 @@ class HeroSlideController extends Controller
             'stats.*.value' => ['required', 'string', 'max:30'],
         ]);
 
-        $validated['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'hero-slides');
+        $validated['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'hero-slides', alwaysWebp: true);
         $validated = $this->withPoster($request, $validated);
 
         HeroSlide::create($validated);
@@ -96,7 +96,7 @@ class HeroSlideController extends Controller
         ]);
 
         if ($request->hasFile('image')) {
-            $validated['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'hero-slides');
+            $validated['image'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('image'), 'hero-slides', alwaysWebp: true);
         } else {
             unset($validated['image']);
         }
@@ -153,7 +153,7 @@ class HeroSlideController extends Controller
     private function withPoster(Request $request, array $validated): array
     {
         if ($request->hasFile('poster')) {
-            $validated['poster'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('poster'), 'hero-slides');
+            $validated['poster'] = '/storage/'.app(ImageOptimizer::class)->store($request->file('poster'), 'hero-slides', alwaysWebp: true);
         } elseif ($request->exists('poster') && $request->input('poster') === null) {
             $validated['poster'] = null;
         } else {
