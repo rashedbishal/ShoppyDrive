@@ -28,6 +28,12 @@ use Symfony\Component\HttpFoundation\Response;
  * those load others, which is how Tag Manager adds vendors without a deploy.
  * Styles keep 'unsafe-inline': they can't run code, and rich-text content and
  * UI libraries depend on inline styles.
+ *
+ * DISC-159 (owner decision 2026-12-05): admin pages only also allow
+ * 'unsafe-eval' and blob: workers. The admin's browser converts iPhone HEIC
+ * photos with heic2any, which runs its decoder in a worker made from a blob
+ * and builds functions with `new Function`; the storefront's policy is
+ * unchanged.
  */
 class SecurityHeaders
 {
@@ -46,10 +52,14 @@ class SecurityHeaders
      * current ones ignore them. Network, image and frame sources stay open to
      * https: because vendors added through Tag Manager choose their own hosts.
      */
-    private static function contentSecurityPolicy(string $nonce): string
+    private static function contentSecurityPolicy(string $nonce, bool $isAdminPage): string
     {
+        $adminScriptSources = $isAdminPage ? " 'unsafe-eval'" : '';
+        $adminWorkerSources = $isAdminPage ? "worker-src 'self' blob:; " : '';
+
         return "default-src 'self'; "
-            ."script-src 'nonce-{$nonce}' 'strict-dynamic' 'self' https:; "
+            ."script-src 'nonce-{$nonce}' 'strict-dynamic' 'self' https:{$adminScriptSources}; "
+            .$adminWorkerSources
             ."style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             ."font-src 'self' data: https://fonts.gstatic.com; "
             ."img-src 'self' data: blob: https:; "
@@ -74,7 +84,7 @@ class SecurityHeaders
         $response->headers->add(self::HEADERS);
 
         if (app()->isProduction()) {
-            $response->headers->set('Content-Security-Policy', self::contentSecurityPolicy($nonce));
+            $response->headers->set('Content-Security-Policy', self::contentSecurityPolicy($nonce, $request->is('admin', 'admin/*')));
 
             if ($request->isSecure()) {
                 $response->headers->set('Strict-Transport-Security', self::HSTS);

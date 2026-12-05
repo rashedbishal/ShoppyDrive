@@ -58,6 +58,24 @@ test('SEC-013: production enforces a CSP where scripts need a nonce and inline s
         ->and($policy)->toContain('report-uri /api/csp-report');
 });
 
+test('DISC-159: only admin pages allow eval and blob workers, for the HEIC photo converter', function (string $path, bool $isAdmin) {
+    asProduction();
+
+    $policy = (string) $this->get('https://localhost'.$path)->headers->get('Content-Security-Policy');
+    preg_match('/script-src ([^;]+);/', $policy, $scriptSources);
+
+    expect($scriptSources[1])->toMatch("/'nonce-[A-Za-z0-9]+' 'strict-dynamic'/")
+        ->and(str_contains($scriptSources[1], "'unsafe-eval'"))->toBe($isAdmin)
+        ->and(str_contains($policy, "worker-src 'self' blob:;"))->toBe($isAdmin)
+        ->and($scriptSources[1])->not->toContain('unsafe-inline');
+})->with([
+    'admin login' => ['/admin/login', true],
+    'admin area' => ['/admin/products', true],
+    'storefront home' => ['/', false],
+    'health check' => ['/up', false],
+    'a path that only starts with admin' => ['/administrator', false],
+]);
+
 test('forms may only submit to this site and to the Meta Pixel endpoint', function () {
     asProduction();
 
