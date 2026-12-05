@@ -112,6 +112,8 @@ export interface AppSettings {
     /** Whether customers may attach photos to a review, and the most per review. */
     review_images_enabled?: boolean;
     review_images_max?: number;
+    /** DISC-161: the live "N people watching" badge on product pages. */
+    live_viewers_enabled?: boolean;
 }
 
 export interface Category extends Timestamped, SoftDeletable {

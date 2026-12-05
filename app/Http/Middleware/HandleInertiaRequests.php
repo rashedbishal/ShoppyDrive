@@ -304,6 +304,8 @@ class HandleInertiaRequests extends Middleware
             // Review photos: whether the review form offers them, and how many (Admin > Settings).
             'review_images_enabled' => (bool) $db->get('review_images_enabled', false),
             'review_images_max' => max(1, min(5, (int) $db->get('review_images_max', 3))),
+            // DISC-161: the live "N people watching" badge on product pages (on unless switched off).
+            'live_viewers_enabled' => (bool) $db->get('live_viewers_enabled', true),
             'referral_discount_type' => $db->get('referral_discount_type', 'percent'),
             'referral_discount_value' => (float) $db->get('referral_discount_value', 0),
             'free_delivery_threshold' => (float) ($homepageSettings['announcement_bar']['metadata']['free_delivery_amount'] ?? 0),

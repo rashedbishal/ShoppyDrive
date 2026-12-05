@@ -255,6 +255,12 @@ class AppServiceProvider extends ServiceProvider
         // visible (cart.state); this only stops abuse, never normal tabs.
         RateLimiter::for('cart-state', fn (Request $request) => Limit::perMinute(60)->by('user:'.$request->user()?->id));
 
+        // DISC-161: product-page check-ins (2 a minute per open page). Per IP
+        // because they carry no login; generous because Bangladeshi mobile
+        // networks put many shoppers behind one IP. Hardcoded, not
+        // admin-tunable, like cart-state.
+        RateLimiter::for('live-viewers', fn (Request $request) => Limit::perMinute(240)->by('ip:'.$request->ip()));
+
         RateLimiter::for('ai-assistant', fn (Request $request) => Limit::perHour(20)->by($request->user()?->id ?? 'ip:'.$request->ip()));
 
         // The bKash/Nagad SMS-forwarder phone: only requests with a wrong

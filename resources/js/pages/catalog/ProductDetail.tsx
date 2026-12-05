@@ -20,6 +20,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import { CryBabyEasterEgg } from '@/components/shared/CryBabyEasterEgg';
 import { FlashSaleCountdown } from '@/components/shared/FlashSaleCountdown';
+import { LiveViewersBadge } from '@/components/shared/LiveViewersBadge';
 import { ProductCarousel } from '@/components/shared/ProductCarousel';
 import { RatingBreakdown } from '@/components/shared/RatingBreakdown';
 import { ReviewCard } from '@/components/shared/ReviewCard';
@@ -1037,6 +1038,11 @@ export default function ProductDetail({
                                         </span>
                                     )}
                                 </div>
+
+                                {/* DISC-161: real viewers of this page right now (Admin › Settings switch). */}
+                                {settings.live_viewers_enabled !== false && (
+                                    <LiveViewersBadge productId={product.id} />
+                                )}
 
                                 <p className="mb-3 line-clamp-3 text-sm leading-relaxed text-[var(--color-text-secondary)]">
                                     {product.short_description}

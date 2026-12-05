@@ -13,6 +13,7 @@ use App\Services\PathaoCourierService;
 use App\Services\ReferralService;
 use App\Services\SteadfastCourierService;
 use App\Support\ImageVariants;
+use App\Support\LiveViewerSettings;
 use App\Support\LoadingScreenSettings;
 use App\Support\ReviewImageSettings;
 use App\Support\VideoUploadLimits;
@@ -100,6 +101,7 @@ class SettingController extends Controller
         'site_name', 'logo', 'loading_logo', 'favicon', 'loading_spin_seconds', 'loading_ring_size', 'loading_logo_size',
         'loading_ring_thickness', 'currency_symbol', 'guest_checkout_enabled',
         'review_images_enabled', 'review_images_max',
+        'live_viewers_enabled',
         'order_notification_email', 'order_cancellation_email', 'stock_alert_email',
         'whatsapp_number', 'messenger_link', 'bkash_number', 'nagad_number', 'social_links',
     ];
@@ -201,6 +203,7 @@ class SettingController extends Controller
             'guest_checkout_enabled' => ['nullable', 'boolean'],
             // Customer review photos: on/off and how many per review (1 to 5).
             'review_images_enabled' => ['nullable', 'boolean'],
+            'live_viewers_enabled' => ['nullable', 'boolean'],
             'review_images_max' => ['nullable', 'integer', 'min:1', 'max:'.ReviewImageSettings::MAX_PER_REVIEW_LIMIT],
             // Largest video, in whole MB, for products, hero slides and newsletter attachments.
             ...VideoUploadLimits::rules(),
@@ -354,6 +357,14 @@ class SettingController extends Controller
             Setting::updateOrCreate(
                 ['key' => ReviewImageSettings::ENABLED_KEY],
                 ['value' => $request->boolean('review_images_enabled'), 'group' => 'reviews'],
+            );
+        }
+
+        // DISC-161: same reason, a real boolean.
+        if ($request->has('live_viewers_enabled')) {
+            Setting::updateOrCreate(
+                ['key' => LiveViewerSettings::ENABLED_KEY],
+                ['value' => $request->boolean('live_viewers_enabled'), 'group' => 'general'],
             );
         }
 

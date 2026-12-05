@@ -230,6 +230,12 @@ export default function SettingsEdit({
         guest_checkout_enabled: Boolean(settings.guest_checkout_enabled),
         review_images_enabled: Boolean(settings.review_images_enabled),
         review_images_max: Number(settings.review_images_max) || 3,
+        // DISC-161: on unless it has been switched off.
+        live_viewers_enabled:
+            settings.live_viewers_enabled === undefined ||
+            settings.live_viewers_enabled === null
+                ? true
+                : Boolean(settings.live_viewers_enabled),
         order_notification_email:
             (settings.order_notification_email as string) ?? '',
         order_cancellation_email:
@@ -582,6 +588,27 @@ export default function SettingsEdit({
                                             'guest_checkout_enabled',
                                             checked,
                                         )
+                                    }
+                                />
+                            </SettingsField>
+                        </CardContent>
+                    </Card>
+
+                    <Card className="shadow-sm">
+                        <CardHeader className="border-b border-slate-100">
+                            <CardTitle className="text-sm font-semibold text-slate-700">
+                                Product Page
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4 pt-3">
+                            <SettingsField
+                                label="Show live viewer count on product pages"
+                                hint="Shows how many people have a product's page open right now (for example “3 people watching · LIVE”), counted from real visitors, never made up. When off, the badge is hidden and pages stop counting. On by default."
+                            >
+                                <Switch
+                                    checked={data.live_viewers_enabled}
+                                    onCheckedChange={(checked) =>
+                                        setData('live_viewers_enabled', checked)
                                     }
                                 />
                             </SettingsField>

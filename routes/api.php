@@ -2,12 +2,16 @@
 
 use App\Http\Controllers\Api\AdminApp\AuthController as AdminAppAuthController;
 use App\Http\Controllers\CspReportController;
+use App\Http\Controllers\LiveViewerController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SmsTestController;
 use App\Http\Controllers\SteadfastWebhookController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/search/suggestions', [SearchController::class, 'suggestions'])->middleware('throttle:search-suggestions');
+
+// DISC-161: an open product page checks in every 30 seconds for the live viewer count.
+Route::post('/products/{product:id}/viewers', [LiveViewerController::class, 'checkIn'])->middleware('throttle:live-viewers')->name('products.viewers');
 
 // Steadfast courier webhook — delivery status and other parcel/account events
 Route::post('/steadfast/webhook', [SteadfastWebhookController::class, 'handle'])->middleware('throttle:webhook')->name('steadfast.webhook');
