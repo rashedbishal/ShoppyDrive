@@ -853,6 +853,8 @@ export default function ProductEdit({
                                     value={data.images}
                                     onChange={setImages}
                                     onReplace={replaceImage}
+                                    saveButtonLabel="Save Changes"
+                                    isSavedProduct={true}
                                     error={errors.images}
                                     maxVideoMb={maxVideoMb}
                                     tagOptions={tagOptions}

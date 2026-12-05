@@ -771,6 +771,8 @@ export default function ProductCreate({
                                     value={data.images}
                                     onChange={setImages}
                                     onReplace={replaceImage}
+                                    saveButtonLabel="Create Product"
+                                    isSavedProduct={false}
                                     error={errors.images}
                                     maxVideoMb={maxVideoMb}
                                     tagOptions={tagOptions}

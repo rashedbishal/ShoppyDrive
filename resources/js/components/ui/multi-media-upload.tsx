@@ -1,6 +1,7 @@
 import { Crop, Film, ImagePlus, MousePointer2, Star, Volume2, VolumeX, X } from 'lucide-react';
 import React, { useRef, useState, useEffect } from 'react';
 import { ImageCropDialog } from '@/components/admin/image-crop-dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
     ADMIN_IMAGE_ACCEPT,
     ADMIN_IMAGE_TYPES,
@@ -72,6 +73,14 @@ interface MultiMediaUploadProps {
      * default/hover choice (all stored by position).
      */
     onReplace?: (index: number, file: File) => void;
+    /**
+     * DISC-162: the form's save button, named in the "Remove this photo?"
+     * confirmation ("Save Changes" on a saved product, "Create Product" on a
+     * new one). With `isSavedProduct` the window also says leaving without
+     * saving keeps the item.
+     */
+    saveButtonLabel?: string;
+    isSavedProduct?: boolean;
 }
 
 /** DISC-158: new photos waiting for the crop window, in the order picked (videos and GIFs pass straight through). */
@@ -98,6 +107,8 @@ export function MultiMediaUpload({
     silentVideos,
     maxVideoMb = DEFAULT_MAX_VIDEO_MB,
     onReplace,
+    saveButtonLabel = 'Save Changes',
+    isSavedProduct = true,
 }: MultiMediaUploadProps): React.JSX.Element {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const posterInputRef = useRef<HTMLInputElement>(null);
@@ -413,11 +424,26 @@ export function MultiMediaUpload({
         setCropQueue({ files: prepared, cropIndexes, position: 0 });
     };
 
+    // DISC-162: the item waiting for the "Remove this photo?" answer.
+    const [pendingRemoval, setPendingRemoval] = useState<string | File | null>(null);
+
     const handleRemove = (indexToRemove: number) => {
         setClientError(null);
         const next = value.filter((_, index) => index !== indexToRemove);
         onChange(next);
     };
+
+    /** Found again by what it is, in case the list changed while the window was open. */
+    const confirmRemoval = () => {
+        const index = pendingRemoval === null ? -1 : value.findIndex((item) => mediaSourceKey(item) === mediaSourceKey(pendingRemoval));
+        setPendingRemoval(null);
+
+        if (index !== -1) {
+            handleRemove(index);
+        }
+    };
+
+    const pendingNoun = pendingRemoval !== null && isVideoItem(pendingRemoval) ? 'video' : 'photo';
 
     return (
         <div className={cn('w-full', className)}>
@@ -453,7 +479,7 @@ export function MultiMediaUpload({
                         {/* DISC-160: always visible (it used to appear only on mouse hover, so touch screens never showed it). Removes the item from the form only; saving deletes it. */}
                         <button
                             type="button"
-                            onClick={() => handleRemove(index)}
+                            onClick={() => setPendingRemoval(preview.item)}
                             title="Remove (deleted when you save the product)"
                             aria-label={`Remove ${preview.type === 'video' ? 'video' : 'picture'} ${index + 1}`}
                             className="absolute right-2 top-2 rounded-full bg-black/60 p-1.5 text-white backdrop-blur-sm transition-colors hover:bg-red-500"
@@ -690,6 +716,19 @@ export function MultiMediaUpload({
 
             {displayedError && <p className="mt-2 text-xs text-red-500">{displayedError}</p>}
 
+            {/* DISC-162: every ✕ asks first. */}
+            <ConfirmDialog
+                open={pendingRemoval !== null}
+                onOpenChange={(open) => !open && setPendingRemoval(null)}
+                title={`Remove this ${pendingNoun}?`}
+                description={
+                    isSavedProduct
+                        ? `It's removed from this product when you click ${saveButtonLabel}. Until then you can leave without saving to keep it.`
+                        : `It's removed when you click ${saveButtonLabel}.`
+                }
+                confirmLabel="Remove"
+                onConfirm={confirmRemoval}
+            />
             {onReplace && (
                 <ImageCropDialog
                     image={cropSource}
