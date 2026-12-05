@@ -450,10 +450,13 @@ export function MultiMediaUpload({
                                 }}
                             />
                         )}
+                        {/* DISC-160: always visible (it used to appear only on mouse hover, so touch screens never showed it). Removes the item from the form only; saving deletes it. */}
                         <button
                             type="button"
                             onClick={() => handleRemove(index)}
-                            className="absolute right-2 top-2 rounded-full bg-black/60 p-1.5 text-white opacity-0 backdrop-blur-sm transition-all hover:bg-red-500 group-hover:opacity-100"
+                            title="Remove (deleted when you save the product)"
+                            aria-label={`Remove ${preview.type === 'video' ? 'video' : 'picture'} ${index + 1}`}
+                            className="absolute right-2 top-2 rounded-full bg-black/60 p-1.5 text-white backdrop-blur-sm transition-colors hover:bg-red-500"
                         >
                             <X className="size-3.5" />
                         </button>

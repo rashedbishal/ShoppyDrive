@@ -8,6 +8,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductMedia;
 use App\Models\SubCategory;
+use App\Support\ImageVariants;
 use App\Support\ProductStockToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -157,4 +158,55 @@ test('a product can no longer be saved with all of its photos removed', function
     ]));
 
     expect(photoPaths($product))->toBe($before);
+});
+
+/** DISC-160: the smaller WebP copies stored next to a photo. @return list<string> */
+function smallerCopies(string $value): array
+{
+    $path = substr($value, strlen('/storage/'));
+
+    return array_values(array_filter(
+        array_map(fn (int $width): string => ImageVariants::variantPath($path, $width), ImageVariants::WIDTHS),
+        fn (string $copy): bool => Storage::disk('public')->exists($copy),
+    ));
+}
+
+test('DISC-160: a removed photo takes its smaller copies with it', function () {
+    test()->post(route('admin.products.store'), cleanupProductPayload([
+        'images' => [UploadedFile::fake()->image('kept.jpg', 1600, 1200), UploadedFile::fake()->image('removed.jpg', 1600, 1200)],
+    ]))->assertSessionHasNoErrors();
+    $product = Product::where('slug', 'cleanup-product')->firstOrFail();
+    [$kept, $removed] = photoPaths($product);
+    $copies = smallerCopies($removed);
+
+    expect($copies)->not->toBeEmpty();
+
+    updateProductMedia($product, [$kept]);
+
+    expect(fileExists($removed))->toBeFalse()
+        ->and(smallerCopies($removed))->toBe([])
+        ->and(fileExists($kept))->toBeTrue()
+        ->and(smallerCopies($kept))->not->toBeEmpty();
+});
+
+test('DISC-160: a removed video leaves the disk with its thumbnail and the thumbnail\'s smaller copies', function () {
+    test()->post(route('admin.products.store'), cleanupProductPayload([
+        'images' => [UploadedFile::fake()->image('photo.jpg'), fakeMp4Upload()],
+        'media_posters' => [null, UploadedFile::fake()->image('still.jpg', 1600, 1200)],
+    ]))->assertSessionHasNoErrors();
+    $product = Product::where('slug', 'cleanup-product')->firstOrFail();
+    $video = $product->media()->where('type', 'video')->firstOrFail();
+    $photo = $product->media()->where('type', 'image')->value('path');
+
+    expect(fileExists($video->path))->toBeTrue()
+        ->and(fileExists($video->poster))->toBeTrue()
+        ->and(smallerCopies($video->poster))->not->toBeEmpty();
+
+    updateProductMedia($product, [$photo]);
+
+    expect($product->media()->pluck('path')->all())->toBe([$photo])
+        ->and(fileExists($video->path))->toBeFalse()
+        ->and(fileExists($video->poster))->toBeFalse()
+        ->and(smallerCopies($video->poster))->toBe([])
+        ->and(fileExists($photo))->toBeTrue();
 });
