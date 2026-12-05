@@ -75,3 +75,20 @@ export function remapProductMedia(
         hover_image_index: hover === -1 || hover === primary ? null : hover,
     };
 }
+
+/**
+ * DISC-158: a cropped picture takes the place of the one it was cut from.
+ * Only the item changes: its tag, alt text and default/hover selection are
+ * stored by position, so they stay with it.
+ */
+export function replaceProductMediaItem(
+    previous: ProductMediaFormState,
+    index: number,
+    replacement: File,
+): Pick<ProductMediaFormState, 'images'> {
+    return {
+        images: previous.images.map((item, position) =>
+            position === index ? replacement : item,
+        ),
+    };
+}

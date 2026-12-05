@@ -25,7 +25,10 @@ import { MultiMediaUpload } from '@/components/ui/multi-media-upload';
 import { Select } from '@/components/ui/select';
 import { useAdminListUrl } from '@/hooks/use-admin-list-url';
 import { belowCostWarning } from '@/lib/price-warnings';
-import { remapProductMedia } from '@/lib/product-media-form';
+import {
+    remapProductMedia,
+    replaceProductMediaItem,
+} from '@/lib/product-media-form';
 import { maxLength, minValue, required, validate } from '@/lib/validate';
 import { buildMediaTagOptions } from '@/lib/variant-media-tags';
 import { computeMinVariantPrice } from '@/lib/variant-pricing';
@@ -149,6 +152,13 @@ export default function ProductCreate({
 
     const setImages = (files: (File | string)[]) => {
         setData((prev) => ({ ...prev, ...remapProductMedia(prev, files) }));
+    };
+
+    const replaceImage = (index: number, file: File) => {
+        setData((prev) => ({
+            ...prev,
+            ...replaceProductMediaItem(prev, index, file),
+        }));
     };
 
     const tagOptions = buildMediaTagOptions(
@@ -759,6 +769,7 @@ export default function ProductCreate({
                                 <MultiMediaUpload
                                     value={data.images}
                                     onChange={setImages}
+                                    onReplace={replaceImage}
                                     error={errors.images}
                                     maxVideoMb={maxVideoMb}
                                     tagOptions={tagOptions}

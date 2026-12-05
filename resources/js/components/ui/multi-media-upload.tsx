@@ -1,6 +1,6 @@
-import { Film, ImagePlus, MousePointer2, Star, X } from 'lucide-react';
+import { Crop, Film, ImagePlus, MousePointer2, Star, X } from 'lucide-react';
 import React, { useRef, useState, useEffect } from 'react';
-import { imageRecommendation, recommendedVideo, VIDEO_HOW_TO } from '@/lib/upload-recommendations';
+import { ImageCropDialog } from '@/components/admin/image-crop-dialog';
 import {
     ADMIN_IMAGE_ACCEPT,
     ADMIN_IMAGE_TYPES,
@@ -8,6 +8,8 @@ import {
     needsBrowserConversion,
     prepareAdminImage,
 } from '@/lib/admin-image-format';
+import { cropImage, isCroppableImage } from '@/lib/image-crop';
+import { imageRecommendation, recommendedVideo, VIDEO_HOW_TO } from '@/lib/upload-recommendations';
 import { cn } from '@/lib/utils';
 import { captureVideoFrame, isVideoItem, mediaSourceKey } from '@/lib/video-frame';
 
@@ -55,7 +57,17 @@ interface MultiMediaUploadProps {
     onPosterChange?: (item: string | File, poster: File | null) => void;
     /** Largest video, in MB, as set in Admin › Settings. Mirrors VideoUploadLimits::products(). */
     maxVideoMb?: number;
+    /**
+     * DISC-158: when provided, new photos open the 4:3 crop window one after
+     * another, and each photo gets a Crop button. A cropped photo replaces
+     * the item at the same position, keeping its tag, alt text and
+     * default/hover choice (all stored by position).
+     */
+    onReplace?: (index: number, file: File) => void;
 }
+
+/** DISC-158: new photos waiting for the crop window, in the order picked (videos and GIFs pass straight through). */
+type CropQueue = { files: File[]; cropIndexes: number[]; position: number };
 
 export function MultiMediaUpload({
     value,
@@ -74,6 +86,7 @@ export function MultiMediaUpload({
     posters,
     onPosterChange,
     maxVideoMb = DEFAULT_MAX_VIDEO_MB,
+    onReplace,
 }: MultiMediaUploadProps): React.JSX.Element {
     const fileInputRef = useRef<HTMLInputElement>(null);
     const posterInputRef = useRef<HTMLInputElement>(null);
@@ -92,12 +105,86 @@ export function MultiMediaUpload({
     /** The latest list, for adding files once a conversion finishes. */
     const valueRef = useRef(value);
     const onChangeRef = useRef(onChange);
+    const [cropQueue, setCropQueue] = useState<CropQueue | null>(null);
+    /** DISC-158: a photo already in the list being re-cropped (its position). */
+    const [recropIndex, setRecropIndex] = useState<number | null>(null);
+    const [cropping, setCropping] = useState(false);
+    const [cropError, setCropError] = useState<string | null>(null);
 
     useEffect(() => {
         onPosterChangeRef.current = onPosterChange;
         valueRef.current = value;
         onChangeRef.current = onChange;
     });
+
+    // The picture the crop window shows: the next queued file, or the listed item.
+    const cropSource: File | string | null = cropQueue
+        ? cropQueue.files[cropQueue.cropIndexes[cropQueue.position]]
+        : recropIndex !== null
+          ? (value[recropIndex] ?? null)
+          : null;
+    const cropKey = cropQueue ? `queue-${cropQueue.position}` : `item-${recropIndex}`;
+
+    const finishQueue = (files: File[]) => {
+        setCropQueue(null);
+        setCropError(null);
+        onChangeRef.current([...valueRef.current, ...files]);
+    };
+
+    const advanceQueue = (queue: CropQueue, files: File[]) => {
+        if (queue.position + 1 >= queue.cropIndexes.length) {
+            finishQueue(files);
+
+            return;
+        }
+
+        setCropError(null);
+        setCropQueue({ ...queue, files, position: queue.position + 1 });
+    };
+
+    const handleCrop = async (area: { x: number; y: number; width: number; height: number }) => {
+        if (cropSource === null) {
+            return;
+        }
+
+        setCropping(true);
+        setCropError(null);
+
+        try {
+            const cropped = await cropImage(cropSource, area);
+
+            if (cropped.size > MAX_IMAGE_BYTES) {
+                setCropError('The cropped photo is larger than 5MB. Please choose a smaller image.');
+
+                return;
+            }
+
+            if (cropQueue) {
+                const files = cropQueue.files.map((file, index) =>
+                    index === cropQueue.cropIndexes[cropQueue.position] ? cropped : file,
+                );
+                advanceQueue(cropQueue, files);
+            } else if (recropIndex !== null) {
+                onReplace?.(recropIndex, cropped);
+                setRecropIndex(null);
+            }
+        } catch (cropFailure) {
+            setCropError((cropFailure as Error).message);
+        } finally {
+            setCropping(false);
+        }
+    };
+
+    // Owner decision (DISC-158): closing the window keeps the photo uncropped.
+    const handleUseFull = () => {
+        setCropError(null);
+
+        if (cropQueue) {
+            advanceQueue(cropQueue, cropQueue.files);
+        } else {
+            setRecropIndex(null);
+        }
+    };
 
     // DISC-107: a video without a thumbnail gets one from its own frame. A
     // removed thumbnail is captured again, so every video keeps one.
@@ -301,7 +388,18 @@ export function MultiMediaUpload({
             return;
         }
 
-        onChangeRef.current([...valueRef.current, ...prepared]);
+        const cropIndexes = onReplace
+            ? prepared.flatMap((file, index) => (isCroppableImage(file) ? [index] : []))
+            : [];
+
+        if (cropIndexes.length === 0) {
+            onChangeRef.current([...valueRef.current, ...prepared]);
+
+            return;
+        }
+
+        setCropError(null);
+        setCropQueue({ files: prepared, cropIndexes, position: 0 });
     };
 
     const handleRemove = (indexToRemove: number) => {
@@ -362,6 +460,20 @@ export function MultiMediaUpload({
                             <div className="absolute left-2 top-2 rounded-md bg-black/60 p-1 text-white backdrop-blur-sm">
                                 <Film className="size-3" />
                             </div>
+                        )}
+                        {onReplace && preview.type === 'image' && isCroppableImage(preview.item) && (
+                            <button
+                                type="button"
+                                title="Crop this picture to the 4:3 shape shoppers see"
+                                aria-label={`Crop picture ${index + 1}`}
+                                onClick={() => {
+                                    setCropError(null);
+                                    setRecropIndex(index);
+                                }}
+                                className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur-sm transition-colors hover:bg-brand"
+                            >
+                                <Crop className="size-3" /> Crop
+                            </button>
                         )}
                     </div>
                     {onPrimaryChange && preview.type === 'image' && (
@@ -538,6 +650,23 @@ export function MultiMediaUpload({
             )}
 
             {displayedError && <p className="mt-2 text-xs text-red-500">{displayedError}</p>}
+
+            {onReplace && (
+                <ImageCropDialog
+                    image={cropSource}
+                    imageKey={cropKey}
+                    position={
+                        cropQueue
+                            ? { current: cropQueue.position + 1, total: cropQueue.cropIndexes.length }
+                            : undefined
+                    }
+                    onCrop={(area) => void handleCrop(area)}
+                    onUseFull={handleUseFull}
+                    onUseAllRemaining={cropQueue ? () => finishQueue(cropQueue.files) : undefined}
+                    busy={cropping}
+                    error={cropError}
+                />
+            )}
         </div>
     );
 }

@@ -136,22 +136,43 @@ async function tiffToCanvas(file: File): Promise<HTMLCanvasElement> {
     return drawScaled(fullSize, page.width, page.height);
 }
 
-function drawScaled(
+/** A rectangle of a picture, in its own pixels. */
+export type PixelArea = { x: number; y: number; width: number; height: number };
+
+/**
+ * `area` of the picture (all of it when omitted) on a new canvas, longest
+ * side at most CONVERTED_LONGEST_SIDE. DISC-158 crops through this too.
+ */
+export function drawScaled(
     source: CanvasImageSource,
     width: number,
     height: number,
+    area: PixelArea = { x: 0, y: 0, width, height },
 ): HTMLCanvasElement {
-    const scale = Math.min(1, CONVERTED_LONGEST_SIDE / Math.max(width, height));
+    const scale = Math.min(
+        1,
+        CONVERTED_LONGEST_SIDE / Math.max(area.width, area.height),
+    );
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.width = Math.max(1, Math.round(area.width * scale));
+    canvas.height = Math.max(1, Math.round(area.height * scale));
     const context = canvas.getContext('2d');
 
     if (!context) {
         throw new Error('No canvas.');
     }
 
-    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    context.drawImage(
+        source,
+        area.x,
+        area.y,
+        area.width,
+        area.height,
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+    );
 
     return canvas;
 }
@@ -174,7 +195,8 @@ function hasTransparency(canvas: HTMLCanvasElement): boolean {
     return false;
 }
 
-function canvasToFile(
+/** The canvas as an upload: JPEG, or PNG when any of it is transparent. */
+export function canvasToFile(
     canvas: HTMLCanvasElement,
     originalName: string,
 ): Promise<File> {
