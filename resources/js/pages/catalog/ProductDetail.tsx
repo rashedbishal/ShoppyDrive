@@ -1044,7 +1044,7 @@ export default function ProductDetail({
                                     <LiveViewersBadge productId={product.id} />
                                 )}
 
-                                <p className="mb-3 line-clamp-3 text-sm leading-relaxed text-[var(--color-text-secondary)]">
+                                <p className="mb-3 text-sm leading-relaxed whitespace-pre-line text-[var(--color-text-secondary)]">
                                     {product.short_description}
                                 </p>
 
