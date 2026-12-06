@@ -7,6 +7,7 @@ import {
     ProductFormField as Field,
     productInputClass as inputClass,
 } from '@/components/admin/product-form-field';
+import { ProductSoldCountCard } from '@/components/admin/product-sold-count-card';
 import type { SpecificationRow } from '@/components/admin/ProductSpecificationsManager';
 import { ProductSpecificationsManager } from '@/components/admin/ProductSpecificationsManager';
 import {
@@ -83,6 +84,7 @@ type Product = {
     cost_price: number | null;
     stock_quantity: number;
     low_stock_threshold: number;
+    sold_count?: number;
     is_active: boolean;
     is_featured: boolean;
     free_delivery: boolean;
@@ -196,6 +198,8 @@ export default function ProductEdit({
         cost_price: product.cost_price ? String(product.cost_price) : '',
         stock_quantity: String(product.stock_quantity),
         low_stock_threshold: String(product.low_stock_threshold),
+        // DISC-167: sent only when changed (see save()).
+        sold_count: String(product.sold_count ?? 0),
         is_active: product.is_active,
         is_featured: product.is_featured,
         free_delivery: product.free_delivery,
@@ -364,15 +368,24 @@ export default function ProductEdit({
     };
 
     const save = (stock: { password: string; reason: string } | null) => {
-        transform((formData) =>
-            stock
+        transform((formData) => {
+            // DISC-167: the sold count goes up with every order, so it's only
+            // sent when the admin changed it; otherwise saving this page would
+            // undo orders placed since it was opened.
+            const { sold_count: soldCount, ...rest } = formData;
+            const withSoldCount =
+                soldCount === String(product.sold_count ?? 0)
+                    ? rest
+                    : { ...rest, sold_count: soldCount };
+
+            return stock
                 ? {
-                      ...formData,
+                      ...withSoldCount,
                       stock_password: stock.password,
                       stock_reason: stock.reason,
                   }
-                : formData,
-        );
+                : withSoldCount;
+        });
         post(route('admin.products.update', product.id), {
             forceFormData: true,
             onSuccess: () => setStockPasswordOpen(false),
@@ -1085,6 +1098,12 @@ export default function ProductEdit({
                                 </label>
                             </CardContent>
                         </Card>
+
+                        <ProductSoldCountCard
+                            value={data.sold_count}
+                            error={errors.sold_count}
+                            onChange={(value) => setData('sold_count', value)}
+                        />
 
                         <Card className="shadow-sm">
                             <CardHeader className="border-b border-slate-100">

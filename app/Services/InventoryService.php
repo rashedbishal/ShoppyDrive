@@ -19,6 +19,7 @@ use App\Support\OrderNotificationRecipients;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 /**
  * Enforces ordinary stock and flash-sale stock caps at order-creation time.
@@ -133,7 +134,32 @@ class InventoryService
             'note' => "Order {$order->order_number} placed.",
         ]);
 
+        $this->countSoldAfterCommit($productId, $quantity);
+
         return $this->decrementFlashSaleStock($productId, $variantId, $quantity, $unitPrice);
+    }
+
+    /**
+     * DISC-167: adds the ordered quantity to the product's "N sold" number
+     * once the order's transaction has committed (dropped if it rolls back).
+     * Not inside it: locking the product row there could deadlock with an
+     * admin product save, which locks the product before its variants, and
+     * fail the order. Never lowered on cancellation; a failure here is logged
+     * and never affects the order. Doesn't touch the product's updated_at.
+     */
+    private function countSoldAfterCommit(int $productId, int $quantity): void
+    {
+        DB::afterCommit(function () use ($productId, $quantity): void {
+            try {
+                Product::withTrashed()->whereKey($productId)->toBase()->increment('sold_count', $quantity);
+            } catch (Throwable $exception) {
+                Log::warning('[SoldCount] Could not add an order to a product\'s sold count', [
+                    'product_id' => $productId,
+                    'quantity' => $quantity,
+                    'message' => $exception->getMessage(),
+                ]);
+            }
+        });
     }
 
     /**

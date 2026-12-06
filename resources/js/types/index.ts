@@ -264,6 +264,8 @@ export interface Product extends Timestamped, SoftDeletable {
     tags: string[];
     average_rating?: number | null;
     reviews_count?: number | null;
+    /** DISC-167: the "N sold" number on the product page (shown when above 0). */
+    sold_count?: number;
     is_wishlisted?: boolean;
     in_flash_sale?: boolean;
     flash_sale_price?: number | null;

@@ -7,6 +7,7 @@ import {
     ProductFormField as Field,
     productInputClass as inputClass,
 } from '@/components/admin/product-form-field';
+import { ProductSoldCountCard } from '@/components/admin/product-sold-count-card';
 import type { SpecificationRow } from '@/components/admin/ProductSpecificationsManager';
 import { ProductSpecificationsManager } from '@/components/admin/ProductSpecificationsManager';
 import { StockPasswordDialog } from '@/components/admin/ProductStockGuard';
@@ -58,6 +59,7 @@ const FIELD_LABELS: Record<string, string> = {
     cost_price: 'Cost price',
     stock_quantity: 'Stock quantity',
     low_stock_threshold: 'Low stock threshold',
+    sold_count: 'Sold count',
     images: 'Media',
     variants: 'Variants',
     meta_title: 'Meta title',
@@ -132,6 +134,8 @@ export default function ProductCreate({
         cost_price: '',
         stock_quantity: '0',
         low_stock_threshold: '5',
+        // DISC-167: optional; blank is saved as 0.
+        sold_count: '',
         is_active: true,
         is_featured: false,
         variant_attribute_ids: [] as number[],
@@ -992,6 +996,12 @@ export default function ProductCreate({
                                 </label>
                             </CardContent>
                         </Card>
+
+                        <ProductSoldCountCard
+                            value={data.sold_count}
+                            error={errors.sold_count}
+                            onChange={(value) => setData('sold_count', value)}
+                        />
 
                         <Card className="shadow-sm">
                             <CardHeader className="border-b border-slate-100">

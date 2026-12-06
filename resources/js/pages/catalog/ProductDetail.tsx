@@ -15,6 +15,7 @@ import {
     Check,
     X,
     Film,
+    TrendingUp,
 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 
@@ -1027,6 +1028,20 @@ export default function ProductDetail({
                                 <h1 className="mb-2 font-display text-2xl leading-tight font-bold text-[var(--color-text-primary)] sm:text-[1.7rem]">
                                     {product.name}
                                 </h1>
+
+                                {/* DISC-167: how many have been ordered (set by the admin, plus every order); hidden at 0. */}
+                                {(product.sold_count ?? 0) > 0 && (
+                                    <p className="mb-2 flex items-center gap-1.5 text-sm font-bold text-[var(--color-success)]">
+                                        <TrendingUp
+                                            size={16}
+                                            aria-hidden="true"
+                                        />
+                                        {(
+                                            product.sold_count ?? 0
+                                        ).toLocaleString('en-US')}{' '}
+                                        sold
+                                    </p>
+                                )}
 
                                 <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                                     <span className="text-3xl font-bold text-[var(--color-primary)]">

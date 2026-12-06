@@ -167,6 +167,8 @@ class ProductController extends Controller
         unset($data['images'], $data['media_tags'], $data['media_alts'], $data['media_posters'], $data['media_muted'], $data['variants'], $data['primary_image_index'], $data['hover_image_index']);
 
         $data['slug'] = Str::slug($data['slug'] ?? $data['name']);
+        // DISC-167: an empty "Sold count" means 0.
+        $data['sold_count'] = (int) ($data['sold_count'] ?? 0);
         $data['is_active'] = $data['is_active'] ?? false;
         $data['is_featured'] = $data['is_featured'] ?? false;
         $data = array_merge($data, $this->variantAttributeFields($data['variant_attribute_ids'] ?? []));
@@ -252,6 +254,12 @@ class ProductController extends Controller
 
         if (isset($data['slug'])) {
             $data['slug'] = Str::slug($data['slug']);
+        }
+
+        // DISC-167: sent only when the admin changed it (an emptied field
+        // means 0); otherwise left alone, so orders placed meanwhile are kept.
+        if (array_key_exists('sold_count', $data)) {
+            $data['sold_count'] = (int) ($data['sold_count'] ?? 0);
         }
 
         $data['is_active'] = $data['is_active'] ?? false;

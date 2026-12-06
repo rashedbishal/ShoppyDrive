@@ -55,6 +55,8 @@ class Product extends Model
         'compare_price',
         'cost_price',
         'stock_quantity',
+        // DISC-167: the "N sold" number; orders add to it via InventoryService.
+        'sold_count',
         'low_stock_threshold',
         'is_active',
         'is_featured',
@@ -86,6 +88,7 @@ class Product extends Model
             // DISC-74: the admin form sends numbers as text; without these the
             // just-saved model kept "5" and strict-typed stock code threw a TypeError.
             'stock_quantity' => 'integer',
+            'sold_count' => 'integer',
             'low_stock_threshold' => 'integer',
             'has_color_variant' => 'boolean',
             'has_size_variant' => 'boolean',

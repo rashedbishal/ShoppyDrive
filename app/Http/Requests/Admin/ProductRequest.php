@@ -41,6 +41,9 @@ class ProductRequest extends FormRequest
     /** Most units of stock one product or variant can hold (7 digits fit every stock column and list). */
     private const MAX_STOCK = 9999999;
 
+    /** DISC-167: the largest "N sold" number an admin may enter. */
+    public const MAX_SOLD_COUNT = 10000000;
+
     /** DISC-98: longest image alt text, a common screen-reader-friendly limit (column is VARCHAR(255)). */
     private const MAX_ALT_LENGTH = 125;
 
@@ -98,6 +101,9 @@ class ProductRequest extends FormRequest
             'cost_price' => ['nullable', 'numeric', 'min:0', 'max:'.self::MAX_MONEY],
             'stock_quantity' => [Rule::requiredIf(! $hasVariants), 'nullable', 'integer', 'min:0', 'max:'.self::MAX_STOCK],
             'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_STOCK],
+            // DISC-167: optional; empty means 0. On edit the form sends it only
+            // when the admin changed it, so orders placed meanwhile are kept.
+            'sold_count' => ['nullable', 'integer', 'min:0', 'max:'.self::MAX_SOLD_COUNT],
             'is_active' => ['boolean'],
             'is_featured' => ['boolean'],
             'free_delivery' => ['boolean'],
@@ -318,6 +324,7 @@ class ProductRequest extends FormRequest
             'category_id' => 'category',
             'sub_category_id' => 'sub-category',
             'stock_quantity' => 'stock quantity',
+            'sold_count' => 'sold count',
         ];
     }
 
