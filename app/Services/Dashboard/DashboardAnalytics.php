@@ -279,7 +279,7 @@ class DashboardAnalytics
                 'amount' => (float) $codWithCourier->amount,
             ],
             'pending_returns' => $can('returns') ? ReturnRequest::where('status', ReturnStatus::PENDING)->count() : null,
-            'pending_reviews' => $can('reviews') ? Review::where('is_approved', false)->count() : null,
+            'pending_reviews' => $can('reviews') ? Review::customerWritten()->where('is_approved', false)->count() : null,
             'out_of_stock' => $can('products') ? $this->outOfStockQuery()->count() : null,
             'low_stock' => $can('products') ? Product::where('is_active', true)->lowStock()->count() : null,
             'abandoned_checkouts' => $can('incomplete_orders')

@@ -1,6 +1,22 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Check, Search, Star, Trash2, X } from 'lucide-react';
+import {
+    Check,
+    Eye,
+    EyeOff,
+    Pencil,
+    Plus,
+    Search,
+    Star,
+    Trash2,
+    X,
+} from 'lucide-react';
 import { useState } from 'react';
+import { AdminReviewDialog } from '@/components/admin/admin-review-dialog';
+import type {
+    AdminWrittenReview,
+    ReviewCategoryOption,
+    ReviewImageLimits,
+} from '@/components/admin/admin-review-dialog';
 import { ClearFiltersButton } from '@/components/admin/clear-filters-button';
 import { ImageLightbox } from '@/components/shared/ImageLightbox';
 import { Badge } from '@/components/ui/badge';
@@ -32,6 +48,12 @@ type Paginated<T> = {
 type Props = {
     reviews: Paginated<Review>;
     filters: { search?: string; status?: string };
+    /** DISC-166: reviews admins wrote on a customer's behalf. */
+    adminReviews: Paginated<AdminWrittenReview>;
+    can: { create: boolean; update: boolean; delete: boolean };
+    reviewCategories: ReviewCategoryOption[];
+    reviewImageLimits: ReviewImageLimits;
+    reviewToday: string;
 };
 
 /** The photos a customer attached to a review, small, each opening full size. */
@@ -66,8 +88,23 @@ function ReviewPhotos({ images }: { images: string[] }) {
     );
 }
 
-export default function ReviewsIndex({ reviews, filters }: Props) {
+export default function ReviewsIndex({
+    reviews,
+    filters,
+    adminReviews,
+    can,
+    reviewCategories,
+    reviewImageLimits,
+    reviewToday,
+}: Props) {
     const [search, setSearch] = useState(filters.search ?? '');
+    // DISC-166: the Add/Edit Review modal; 'new' adds, a review edits it.
+    const [reviewDialog, setReviewDialog] = useState<
+        AdminWrittenReview | 'new' | null
+    >(null);
+    const [visibilityTarget, setVisibilityTarget] = useState<number | null>(
+        null,
+    );
     const [deleteTarget, setDeleteTarget] = useState<number | null>(null);
     const [deleting, setDeleting] = useState(false);
 
@@ -94,6 +131,18 @@ export default function ReviewsIndex({ reviews, filters }: Props) {
             route('admin.reviews.index'),
             {},
             { preserveState: true, preserveScroll: true, replace: true },
+        );
+    };
+
+    const handleVisibility = (review: AdminWrittenReview) => {
+        setVisibilityTarget(review.id);
+        router.patch(
+            route('admin.reviews.visibility', review.id),
+            { visible: !review.is_approved },
+            {
+                preserveScroll: true,
+                onFinish: () => setVisibilityTarget(null),
+            },
         );
     };
 
@@ -133,13 +182,25 @@ export default function ReviewsIndex({ reviews, filters }: Props) {
         <>
             <Head title="Reviews — Admin" />
             <div className="space-y-5">
-                <div>
-                    <h1 className="text-xl font-bold text-slate-900">
-                        Reviews
-                    </h1>
-                    <p className="text-sm text-slate-600">
-                        {reviews.total} total
-                    </p>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <h1 className="text-xl font-bold text-slate-900">
+                            Reviews
+                        </h1>
+                        <p className="text-sm text-slate-600">
+                            {reviews.total} total
+                        </p>
+                    </div>
+                    {can.create && (
+                        <button
+                            type="button"
+                            onClick={() => setReviewDialog('new')}
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3 text-sm font-semibold text-brand-foreground hover:bg-brand-hover"
+                        >
+                            <Plus className="size-4" />
+                            Add Review
+                        </button>
+                    )}
                 </div>
 
                 <Card className="overflow-hidden p-0 shadow-sm">
@@ -304,7 +365,183 @@ export default function ReviewsIndex({ reviews, filters }: Props) {
                         </div>
                     )}
                 </Card>
+
+                <div>
+                    <h2 className="text-base font-bold text-slate-900">
+                        Admin reviews
+                    </h2>
+                    <p className="text-sm text-slate-600">
+                        Written by admins on a customer&apos;s behalf ·{' '}
+                        {adminReviews.total} total
+                    </p>
+                </div>
+
+                <Card className="overflow-hidden p-0 shadow-sm">
+                    <div className="divide-y divide-slate-50">
+                        {adminReviews.data.length === 0 ? (
+                            <p className="py-12 text-center text-sm text-slate-600">
+                                No admin reviews yet.
+                            </p>
+                        ) : (
+                            adminReviews.data.map((review) => (
+                                <div
+                                    key={review.id}
+                                    className="admin-row-card px-4 py-3 hover:bg-slate-50/60"
+                                >
+                                    <div className="flex items-start gap-3">
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <Stars rating={review.rating} />
+                                                <Badge
+                                                    variant={
+                                                        review.is_approved
+                                                            ? 'success'
+                                                            : 'secondary'
+                                                    }
+                                                    size="sm"
+                                                >
+                                                    {review.is_approved
+                                                        ? 'Shown'
+                                                        : 'Hidden'}
+                                                </Badge>
+                                            </div>
+                                            {review.body && (
+                                                <p className="keep-clamp mt-1 line-clamp-2 text-xs text-slate-600">
+                                                    {review.body}
+                                                </p>
+                                            )}
+                                            {review.images &&
+                                                review.images.length > 0 && (
+                                                    <ReviewPhotos
+                                                        images={review.images}
+                                                    />
+                                                )}
+                                            <p className="mt-1 text-xs text-slate-600">
+                                                {review.reviewer_name} ·{' '}
+                                                {review.product?.name ??
+                                                    'Unknown product'}{' '}
+                                                ·{' '}
+                                                {new Date(
+                                                    review.created_at,
+                                                ).toLocaleDateString()}
+                                            </p>
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-1">
+                                            {can.update && (
+                                                <>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            setReviewDialog(
+                                                                review,
+                                                            )
+                                                        }
+                                                        title="Edit"
+                                                        aria-label="Edit review"
+                                                        className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                                                    >
+                                                        <Pencil className="size-4" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        disabled={
+                                                            visibilityTarget ===
+                                                            review.id
+                                                        }
+                                                        onClick={() =>
+                                                            handleVisibility(
+                                                                review,
+                                                            )
+                                                        }
+                                                        title={
+                                                            review.is_approved
+                                                                ? 'Hide from the product page'
+                                                                : 'Show on the product page'
+                                                        }
+                                                        aria-label={
+                                                            review.is_approved
+                                                                ? 'Hide review'
+                                                                : 'Show review'
+                                                        }
+                                                        className="rounded-lg p-1.5 text-slate-400 hover:bg-amber-50 hover:text-amber-600 disabled:opacity-50"
+                                                    >
+                                                        {review.is_approved ? (
+                                                            <EyeOff className="size-4" />
+                                                        ) : (
+                                                            <Eye className="size-4" />
+                                                        )}
+                                                    </button>
+                                                </>
+                                            )}
+                                            {can.delete && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setDeleteTarget(
+                                                            review.id,
+                                                        )
+                                                    }
+                                                    title="Delete"
+                                                    aria-label="Delete review"
+                                                    className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                                >
+                                                    <Trash2 className="size-4" />
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            ))
+                        )}
+                    </div>
+
+                    {adminReviews.last_page > 1 && (
+                        <div className="flex items-center justify-between border-t border-slate-100 px-4 py-3">
+                            <p className="text-xs text-slate-600">
+                                Page {adminReviews.current_page} of{' '}
+                                {adminReviews.last_page}
+                            </p>
+                            <div className="flex gap-1">
+                                {adminReviews.links[0]?.url && (
+                                    <Link
+                                        href={adminReviews.links[0].url}
+                                        preserveScroll
+                                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs hover:bg-slate-50"
+                                    >
+                                        Prev
+                                    </Link>
+                                )}
+                                {adminReviews.links[
+                                    adminReviews.links.length - 1
+                                ]?.url && (
+                                    <Link
+                                        href={
+                                            adminReviews.links[
+                                                adminReviews.links.length - 1
+                                            ].url!
+                                        }
+                                        preserveScroll
+                                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs hover:bg-slate-50"
+                                    >
+                                        Next
+                                    </Link>
+                                )}
+                            </div>
+                        </div>
+                    )}
+                </Card>
             </div>
+            {reviewDialog !== null && (
+                <AdminReviewDialog
+                    key={reviewDialog === 'new' ? 'new' : reviewDialog.id}
+                    open
+                    onOpenChange={(open) => !open && setReviewDialog(null)}
+                    review={reviewDialog === 'new' ? null : reviewDialog}
+                    categories={reviewCategories}
+                    limits={reviewImageLimits}
+                    today={reviewToday}
+                />
+            )}
             <ConfirmDialog
                 open={deleteTarget !== null}
                 onOpenChange={(open) => !open && setDeleteTarget(null)}

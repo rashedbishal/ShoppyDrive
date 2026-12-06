@@ -59,7 +59,8 @@ final class AdminSections
 
         // Users
         'customers' => ['label' => 'Customers', 'group' => 'Users', 'abilities' => ['delete']],
-        'reviews' => ['label' => 'Reviews', 'group' => 'Users', 'abilities' => ['update', 'delete']],
+        // DISC-166: `create` adds a review on a customer's behalf; `update` also edits and shows/hides those.
+        'reviews' => ['label' => 'Reviews', 'group' => 'Users', 'abilities' => ['create', 'update', 'delete']],
         'contact_messages' => ['label' => 'Contact Messages', 'group' => 'Users', 'abilities' => ['delete']],
 
         // Marketing

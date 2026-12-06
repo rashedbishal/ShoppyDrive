@@ -527,7 +527,10 @@ export interface NewsletterSubscriber extends Timestamped {
 export interface Review extends Timestamped, SoftDeletable {
     id: Id;
     product_id: Id;
-    user_id: Id;
+    /** Null for a review an admin wrote on a customer's behalf (DISC-166). */
+    user_id: Id | null;
+    /** The customer's name an admin typed; set only when user_id is null. */
+    reviewer_name?: string | null;
     order_id?: Id | null;
     rating: number;
     title?: string | null;
@@ -538,7 +541,7 @@ export interface Review extends Timestamped, SoftDeletable {
     helpful_count?: number;
     not_helpful_count?: number;
     user_voted?: boolean | null;
-    user: Pick<User, 'id' | 'name' | 'avatar'>;
+    user: Pick<User, 'id' | 'name' | 'avatar'> | null;
 }
 
 export interface ReviewVote extends Timestamped {

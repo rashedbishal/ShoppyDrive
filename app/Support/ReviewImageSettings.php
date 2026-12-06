@@ -24,6 +24,12 @@ class ReviewImageSettings
     /** The most an admin may allow per review. */
     public const MAX_PER_REVIEW_LIMIT = 5;
 
+    /**
+     * DISC-166: photos an admin may attach to a review written on a
+     * customer's behalf. The customer on/off switch and number don't apply.
+     */
+    public const ADMIN_MAX_PER_REVIEW = 5;
+
     /** Largest accepted file, in kilobytes (5 MB, the same as product photos). */
     public const MAX_FILE_KILOBYTES = 5120;
 

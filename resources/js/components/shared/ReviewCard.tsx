@@ -36,23 +36,27 @@ export function ReviewCard({ review }: ReviewCardProps): React.JSX.Element {
         return () => observer.disconnect();
     }, [isExpanded, review.body]);
 
+    // DISC-166: a review an admin wrote on a customer's behalf has no
+    // account behind it, only the name the admin typed (and no avatar).
+    const reviewerName = review.user?.name ?? review.reviewer_name ?? '';
+
     return (
         <div className="border-b border-[var(--color-border)] py-8 last:border-0">
             <div className="mb-4 flex items-start gap-4">
                 <Avatar className="h-12 w-12 border-2 border-white shadow-sm">
                     <AvatarImage
-                        src={review.user.avatar || undefined}
-                        alt={review.user.name}
+                        src={review.user?.avatar || undefined}
+                        alt={reviewerName}
                     />
                     <AvatarFallback className="bg-[var(--color-primary-light)] font-bold text-[var(--color-primary)]">
-                        {getInitials(review.user.name)}
+                        {getInitials(reviewerName)}
                     </AvatarFallback>
                 </Avatar>
 
                 <div className="min-w-0 flex-1">
                     <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                         <h4 className="truncate font-bold text-[var(--color-text-primary)]">
-                            {review.user.name}
+                            {reviewerName}
                         </h4>
                         <span className="text-xs text-[var(--color-text-secondary)]">
                             {formatDate(review.created_at)}
@@ -87,7 +91,8 @@ export function ReviewCard({ review }: ReviewCardProps): React.JSX.Element {
                 </h5>
             )}
 
-            <div className="mb-4">
+            {/* DISC-166: an admin-written review may be photos only. */}
+            <div className={cn('mb-4', !review.body && 'hidden')}>
                 <p
                     ref={bodyRef}
                     className={cn(

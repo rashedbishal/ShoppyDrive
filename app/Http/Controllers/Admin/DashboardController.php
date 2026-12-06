@@ -85,7 +85,7 @@ class DashboardController extends Controller
         $processingOrders = Order::where('status', 'processing')->count();
         $totalProducts = Product::where('is_active', true)->count();
         $lowStockCount = Product::where('is_active', true)->lowStock()->count();
-        $pendingReviews = Review::where('is_approved', false)->count();
+        $pendingReviews = Review::customerWritten()->where('is_approved', false)->count();
         $todayVisitors = (int) DailyVisit::where('date', $dhakaToday->toDateString())->value('visitor_count');
         $yesterdayVisitors = (int) DailyVisit::where('date', $dhakaYesterday->toDateString())->value('visitor_count');
 

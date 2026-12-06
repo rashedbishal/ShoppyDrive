@@ -207,6 +207,11 @@ Route::middleware(['redirect-customer-from-admin', 'admin', 'admin.session', 'hi
     Route::post('customers/{user}/restore', [CustomerController::class, 'restore'])->name('customers.restore')->middleware(AdminSections::middleware('customers', 'delete'));
 
     Route::get('reviews', [ReviewController::class, 'index'])->name('reviews.index')->middleware(AdminSections::middleware('reviews', 'view'));
+    // DISC-166: reviews admins write on a customer's behalf (create/edit/show-hide; delete is reviews.destroy below).
+    Route::get('reviews/products', [ReviewController::class, 'products'])->name('reviews.products')->middleware(AdminSections::middleware('reviews', 'view'));
+    Route::post('reviews', [ReviewController::class, 'store'])->name('reviews.store')->middleware(AdminSections::middleware('reviews', 'create'));
+    Route::put('reviews/{review}', [ReviewController::class, 'update'])->name('reviews.update')->middleware(AdminSections::middleware('reviews', 'update'));
+    Route::patch('reviews/{review}/visibility', [ReviewController::class, 'visibility'])->name('reviews.visibility')->middleware(AdminSections::middleware('reviews', 'update'));
     Route::patch('reviews/{review}/approve', [ReviewController::class, 'approve'])->name('reviews.approve')->middleware(AdminSections::middleware('reviews', 'update'));
     Route::patch('reviews/{review}/reject', [ReviewController::class, 'reject'])->name('reviews.reject')->middleware(AdminSections::middleware('reviews', 'update'));
     Route::delete('reviews/{review}', [ReviewController::class, 'destroy'])->name('reviews.destroy')->middleware(AdminSections::middleware('reviews', 'delete'));

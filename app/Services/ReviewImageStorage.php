@@ -25,17 +25,20 @@ class ReviewImageStorage
 
     /**
      * @param  list<UploadedFile>  $files
+     * @param  bool  $alwaysWebp  DISC-166: an admin-written review's photos are
+     *                            stored as WebP even when that comes out
+     *                            larger (ImageOptimizer's DISC-159 rule)
      * @return list<string> public addresses, in upload order
      *
      * @throws Throwable after removing whatever had already been stored
      */
-    public function store(array $files): array
+    public function store(array $files, bool $alwaysWebp = false): array
     {
         $urls = [];
 
         try {
             foreach ($files as $file) {
-                $urls[] = '/storage/'.$this->optimizer->store($file, self::DIRECTORY);
+                $urls[] = '/storage/'.$this->optimizer->store($file, self::DIRECTORY, alwaysWebp: $alwaysWebp);
             }
         } catch (Throwable $exception) {
             $this->delete($urls);

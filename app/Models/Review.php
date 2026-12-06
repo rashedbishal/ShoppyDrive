@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Services\ReviewImageStorage;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -18,6 +19,7 @@ class Review extends Model
     protected $fillable = [
         'product_id',
         'user_id',
+        'reviewer_name',
         'order_id',
         'rating',
         'title',
@@ -54,6 +56,36 @@ class Review extends Model
                 $review->forceFill(['images' => null])->saveQuietly();
             }
         });
+    }
+
+    /**
+     * DISC-166: a review an admin wrote on a customer's behalf. It has no
+     * customer account behind it, only the name the admin typed.
+     */
+    public function isAdminWritten(): bool
+    {
+        return $this->user_id === null;
+    }
+
+    /**
+     * @param  Builder<Review>  $query
+     */
+    public function scopeAdminWritten(Builder $query): void
+    {
+        $query->whereNull('user_id');
+    }
+
+    /**
+     * @param  Builder<Review>  $query
+     */
+    public function scopeCustomerWritten(Builder $query): void
+    {
+        $query->whereNotNull('user_id');
+    }
+
+    public function createdByAdmin(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class, 'created_by_admin_id');
     }
 
     public function product(): BelongsTo
