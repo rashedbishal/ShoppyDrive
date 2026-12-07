@@ -1388,9 +1388,9 @@ function OrderSection({
                                     </div>
                                     {data.payment_method ===
                                         'mobile_banking' && (
-                                        <div className="flex gap-4 pl-2">
+                                        <div className="grid grid-cols-2 gap-2">
                                             {bkashNumber && (
-                                                <label className="flex cursor-pointer items-center gap-1.5">
+                                                <label className="col-start-1 flex cursor-pointer items-center justify-center gap-2 py-1">
                                                     <input
                                                         type="radio"
                                                         name="provider"
@@ -1405,20 +1405,20 @@ function OrderSection({
                                                                 'bkash',
                                                             )
                                                         }
-                                                        className="[--control-color:var(--color-pink-600)]"
+                                                        className="size-5 [--control-color:var(--color-pink-600)]"
                                                     />
                                                     <img
                                                         src={bkashImg}
                                                         alt=""
-                                                        className="h-6 w-9 object-contain"
+                                                        className="h-9 w-[3.375rem] object-contain"
                                                     />
-                                                    <span className="text-sm font-semibold text-pink-700">
+                                                    <span className="text-base font-semibold text-pink-700">
                                                         {text.t('bkash')}
                                                     </span>
                                                 </label>
                                             )}
                                             {nagadNumber && (
-                                                <label className="flex cursor-pointer items-center gap-1.5">
+                                                <label className="col-start-2 flex cursor-pointer items-center justify-center gap-2 py-1">
                                                     <input
                                                         type="radio"
                                                         name="provider"
@@ -1433,20 +1433,20 @@ function OrderSection({
                                                                 'nagad',
                                                             )
                                                         }
-                                                        className="[--control-color:var(--color-orange-600)]"
+                                                        className="size-5 [--control-color:var(--color-orange-600)]"
                                                     />
                                                     <img
                                                         src={nagadImg}
                                                         alt=""
-                                                        className="h-6 w-9 object-contain"
+                                                        className="h-9 w-[3.375rem] object-contain"
                                                     />
-                                                    <span className="text-sm font-semibold text-orange-700">
+                                                    <span className="text-base font-semibold text-orange-700">
                                                         {text.t('nagad')}
                                                     </span>
                                                 </label>
                                             )}
                                             {errors.provider && (
-                                                <p className="text-xs text-red-500">
+                                                <p className="col-span-2 text-xs text-red-500">
                                                     {errors.provider}
                                                 </p>
                                             )}
@@ -2131,7 +2131,7 @@ export default function LandingPageShow({
                             {/* Details */}
                             <div
                                 className={cn(
-                                    'space-y-4',
+                                    'flex flex-col gap-4',
                                     (sec.gallery?.enabled === false ||
                                         orderedMedia.length === 0) &&
                                         'lg:col-span-2 lg:mx-auto lg:max-w-3xl',
@@ -2176,7 +2176,7 @@ export default function LandingPageShow({
                                     <div
                                         className={cn(
                                             cardBase,
-                                            'space-y-3 p-4 sm:p-5',
+                                            'space-y-3 p-4 max-lg:order-first sm:p-5',
                                         )}
                                     >
                                         <div>
