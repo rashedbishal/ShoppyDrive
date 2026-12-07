@@ -1,4 +1,4 @@
-import { useReducedMotion } from 'framer-motion';
+import { useInView, useReducedMotion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
     useCallback,
@@ -36,7 +36,8 @@ function jump(track: HTMLDivElement, left: number): void {
  * copy whenever it drifts into the first or last one, so there is never an end
  * to reach, in either direction, by autoplay, arrows, dots or swiping. The
  * slider pauses while a visitor hovers, touches or focuses it, and doesn't
- * advance by itself for people who prefer reduced motion.
+ * advance by itself for people who prefer reduced motion, or while it is off
+ * screen.
  */
 export function TestimonialCarousel({
     images,
@@ -53,6 +54,7 @@ export function TestimonialCarousel({
     const [active, setActive] = useState(0);
     const [paused, setPaused] = useState(false);
     const reducedMotion = useReducedMotion();
+    const inView = useInView(trackRef);
     const settleTimer = useRef<number | undefined>(undefined);
 
     const blockSize = count * repeats;
@@ -223,7 +225,7 @@ export function TestimonialCarousel({
     };
 
     useEffect(() => {
-        if (!looping || paused || reducedMotion) {
+        if (!looping || paused || reducedMotion || !inView) {
             return;
         }
 
@@ -234,7 +236,7 @@ export function TestimonialCarousel({
         }, AUTOPLAY_MS);
 
         return () => window.clearInterval(timer);
-    }, [looping, paused, reducedMotion, step]);
+    }, [looping, paused, reducedMotion, inView, step]);
 
     return (
         <div

@@ -469,6 +469,8 @@ function OptionCard({
                         <img
                             src={option.image}
                             alt={option.name}
+                            loading="lazy"
+                            decoding="async"
                             className="size-full object-cover transition duration-300 group-hover:scale-105"
                         />
                     ) : (
@@ -548,6 +550,8 @@ function OptionCard({
                     <img
                         src={option.image}
                         alt={option.name}
+                        loading="lazy"
+                        decoding="async"
                         className="size-full object-cover transition duration-300 group-hover:scale-105"
                     />
                 ) : (
@@ -857,7 +861,7 @@ function OrderSection({
             id="order"
             className="relative scroll-mt-20 overflow-hidden bg-[#faf7f2] px-4 py-12"
         >
-            <div className="pointer-events-none absolute -top-40 left-1/2 size-[40rem] -translate-x-1/2 rounded-full bg-brand/10 blur-3xl" />
+            <div className="pointer-events-none absolute -top-56 left-1/2 size-[48rem] -translate-x-1/2 bg-radial-[closest-side] from-brand/10 to-transparent" />
             <div className="relative mx-auto max-w-6xl">
                 <SectionHeading
                     eyebrow={text.t('order_now_eyebrow')}
@@ -1453,12 +1457,14 @@ function OrderSection({
                                 <button
                                     type="submit"
                                     disabled={processing}
-                                    className="lp-glow relative flex h-12 w-full items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-b from-brand-bright to-brand text-base font-bold tracking-wide text-brand-foreground ring-1 ring-white/25 transition-transform ring-inset hover:scale-[1.02] active:scale-[0.99] disabled:opacity-60"
+                                    className="lp-glow relative flex h-12 w-full items-center justify-center rounded-2xl bg-gradient-to-b from-brand-bright to-brand text-base font-bold tracking-wide text-brand-foreground ring-1 ring-white/25 transition-transform ring-inset hover:scale-[1.02] active:scale-[0.99] disabled:opacity-60"
                                 >
                                     <span
                                         aria-hidden
-                                        className="lp-shine pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-gradient-to-r from-transparent via-white/45 to-transparent"
-                                    />
+                                        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+                                    >
+                                        <span className="lp-shine absolute inset-y-0 -left-[40%] w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent" />
+                                    </span>
                                     <span className="relative">
                                         {processing
                                             ? text.t('placing_order')
@@ -1493,17 +1499,19 @@ const landingCss = `
         font-display: swap;
         unicode-range: U+0980-U+09FF;
     }
-    @keyframes lp-glow {
-        0%, 100% { box-shadow: 0 0 0 0 rgb(var(--brand-dark-rgb) / 0.55), 0 10px 30px -6px rgb(var(--brand-dark-rgb) / 0.65); }
-        50% { box-shadow: 0 0 0 14px rgb(var(--brand-dark-rgb) / 0), 0 14px 46px -4px rgb(var(--brand-bright-rgb) / 0.95); }
-    }
-    @keyframes lp-shine { 0% { left: -40%; } 60%, 100% { left: 140%; } }
+    @keyframes lp-glow { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+    @keyframes lp-ring { 0% { opacity: 0.55; transform: scale(1); } 60%, 100% { opacity: 0; transform: scale(1.08, 1.45); } }
+    @keyframes lp-shine { 0% { transform: translateX(0) skewX(-12deg); } 60%, 100% { transform: translateX(540%) skewX(-12deg); } }
     @keyframes lp-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-    .lp-glow { animation: lp-glow 2s ease-in-out infinite; }
+    .lp-glow { box-shadow: 0 10px 30px -6px rgb(var(--brand-dark-rgb) / 0.65); }
+    .lp-glow::before, .lp-glow::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; }
+    .lp-glow::before { box-shadow: 0 14px 46px -4px rgb(var(--brand-bright-rgb) / 0.95); animation: lp-glow 2s ease-in-out infinite; }
+    .lp-glow::after { border: 3px solid rgb(var(--brand-dark-rgb)); animation: lp-ring 2s ease-out infinite; }
     .lp-shine { animation: lp-shine 3.2s ease-in-out infinite; }
     .lp-progress { animation-name: lp-progress; animation-timing-function: linear; animation-fill-mode: forwards; }
     @media (prefers-reduced-motion: reduce) {
-        .lp-glow, .lp-shine, .lp-progress { animation: none; }
+        .lp-glow::before, .lp-glow::after, .lp-shine, .lp-progress { animation: none; }
+        .lp-shine { display: none; }
     }
 `;
 
@@ -1815,7 +1823,7 @@ export default function LandingPageShow({
                 }}
             >
                 {/* Header */}
-                <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b1020]/90 px-4 py-2.5 backdrop-blur-xl">
+                <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0b1020] px-4 py-2.5">
                     <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center">
                             <SiteLogo
@@ -1849,8 +1857,8 @@ export default function LandingPageShow({
                         }}
                         className="relative overflow-hidden px-4 pt-10 pb-12 text-white sm:pt-14"
                     >
-                        <div className="pointer-events-none absolute -top-32 -left-24 size-[30rem] rounded-full bg-brand/35 blur-[110px]" />
-                        <div className="pointer-events-none absolute -right-24 bottom-0 size-[28rem] rounded-full bg-amber-400/20 blur-[110px]" />
+                        <div className="pointer-events-none absolute -top-60 -left-52 size-[44rem] bg-radial-[closest-side] from-brand/35 to-transparent" />
+                        <div className="pointer-events-none absolute -right-52 -bottom-28 size-[42rem] bg-radial-[closest-side] from-amber-400/20 to-transparent" />
                         <div className="relative mx-auto max-w-6xl">
                             <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-2">
                                 <div className="order-2 space-y-4 lg:order-1">
@@ -1951,10 +1959,10 @@ export default function LandingPageShow({
                                         return (
                                             <div
                                                 key={i}
-                                                className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.11] to-white/[0.03] p-4 backdrop-blur-md transition duration-300 hover:-translate-y-1 hover:border-amber-300/40 hover:shadow-[0_18px_45px_-18px_rgba(245,166,35,0.4)]"
+                                                className="group relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-white/[0.11] to-white/[0.03] p-4 transition duration-300 hover:-translate-y-1 hover:border-amber-300/40 hover:shadow-[0_18px_45px_-18px_rgba(245,166,35,0.4)]"
                                             >
                                                 <span className="absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/80 to-transparent" />
-                                                <span className="pointer-events-none absolute -top-12 -right-12 size-36 rounded-full bg-amber-400/15 blur-2xl transition duration-300 group-hover:bg-amber-400/35" />
+                                                <span className="pointer-events-none absolute -top-20 -right-20 size-52 bg-radial-[closest-side] from-amber-400/35 to-transparent opacity-50 transition-opacity duration-300 group-hover:opacity-100" />
                                                 <span className="absolute top-2 right-4 text-5xl leading-none font-black text-white/[0.06] select-none">
                                                     {text.num(
                                                         String(i + 1).padStart(
@@ -2003,6 +2011,8 @@ export default function LandingPageShow({
                                                 <img
                                                     src={focusedVariant.image}
                                                     alt={`${productName} – ${variantName(focusedVariant, names, text.t('option'))}`}
+                                                    loading="lazy"
+                                                    decoding="async"
                                                     className="aspect-square w-full rounded-2xl bg-slate-50 object-contain"
                                                 />
                                             ) : orderedMedia[activeMediaIdx]
@@ -2045,6 +2055,8 @@ export default function LandingPageShow({
                                                         ]?.path
                                                     }
                                                     alt={productName}
+                                                    loading="lazy"
+                                                    decoding="async"
                                                     className="aspect-square w-full rounded-2xl bg-slate-50 object-contain"
                                                 />
                                             )}
@@ -2104,6 +2116,8 @@ export default function LandingPageShow({
                                                             <img
                                                                 src={item.path}
                                                                 alt=""
+                                                                loading="lazy"
+                                                                decoding="async"
                                                                 className="size-full object-cover"
                                                             />
                                                         )}
@@ -2235,7 +2249,7 @@ export default function LandingPageShow({
                         id="delivery"
                         className="relative scroll-mt-20 overflow-hidden bg-gradient-to-br from-[#0b1020] via-[#1a1a2e] to-[#5a0a18] px-4 py-12 text-white"
                     >
-                        <div className="pointer-events-none absolute -top-24 right-0 size-96 rounded-full bg-amber-400/15 blur-[100px]" />
+                        <div className="pointer-events-none absolute -top-48 -right-24 size-[36rem] bg-radial-[closest-side] from-amber-400/15 to-transparent" />
                         <div className="relative mx-auto max-w-3xl text-center">
                             <span className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-300 to-amber-500 text-slate-900">
                                 <Truck className="size-6" />
@@ -2265,7 +2279,7 @@ export default function LandingPageShow({
                                         .map((area, i) => (
                                             <span
                                                 key={i}
-                                                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-xs font-medium backdrop-blur"
+                                                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-xs font-medium"
                                             >
                                                 <MapPin className="size-3.5 text-amber-300" />
                                                 {area}
@@ -2325,26 +2339,6 @@ export default function LandingPageShow({
                         </div>
                     </section>
                 )}
-
-                {/* Product selection + order */}
-                <OrderSection
-                    product={product}
-                    sec={sec}
-                    slug={page.slug}
-                    maxQuantity={maxQuantity}
-                    options={options}
-                    selection={selection}
-                    ceilingFor={ceilingFor}
-                    setOptionQty={setOptionQty}
-                    onFocusVariant={focusVariant}
-                    bkashNumber={bkashNumber}
-                    nagadNumber={nagadNumber}
-                    orderToken={orderToken}
-                    pendingPayment={pendingPayment}
-                    text={text}
-                    bn={bn}
-                    productName={productName}
-                />
 
                 {/* Testimonials: written reviews, or a carousel of pictures */}
                 {sec.testimonials?.enabled &&
@@ -2414,6 +2408,26 @@ export default function LandingPageShow({
                             </div>
                         </section>
                     )}
+
+                {/* Product selection + order */}
+                <OrderSection
+                    product={product}
+                    sec={sec}
+                    slug={page.slug}
+                    maxQuantity={maxQuantity}
+                    options={options}
+                    selection={selection}
+                    ceilingFor={ceilingFor}
+                    setOptionQty={setOptionQty}
+                    onFocusVariant={focusVariant}
+                    bkashNumber={bkashNumber}
+                    nagadNumber={nagadNumber}
+                    orderToken={orderToken}
+                    pendingPayment={pendingPayment}
+                    text={text}
+                    bn={bn}
+                    productName={productName}
+                />
 
                 {/* FAQ */}
                 {sec.faq?.enabled && sec.faq.items?.length > 0 && (
@@ -2551,7 +2565,7 @@ export default function LandingPageShow({
             {/* Mobile: sticky order bar */}
             <div
                 className={cn(
-                    'fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0b1020]/95 p-3 backdrop-blur-xl transition-transform duration-300 lg:hidden',
+                    'fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0b1020] p-3 transition-transform duration-300 lg:hidden',
                     pastHero && !orderInView
                         ? 'translate-y-0'
                         : 'translate-y-full',

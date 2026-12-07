@@ -1,5 +1,10 @@
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import {
+    AnimatePresence,
+    motion,
+    useInView,
+    useReducedMotion,
+} from 'framer-motion';
+import { useEffect, useRef, useState } from 'react';
 
 export type CarouselSettings = {
     animation: 'fade' | 'slide' | 'zoom' | 'flip' | 'blur';
@@ -54,9 +59,12 @@ export default function HeroCarousel({
 }): React.JSX.Element | null {
     const [index, setIndex] = useState(0);
     const reduceMotion = useReducedMotion();
+    const rootRef = useRef<HTMLDivElement>(null);
+    const inView = useInView(rootRef);
     const count = slides.length;
     const intervalMs = Math.max(2, settings.interval_seconds) * 1000;
-    const canAdvance = settings.autoplay && count > 1 && !reduceMotion;
+    const canAdvance =
+        settings.autoplay && count > 1 && !reduceMotion && inView;
 
     useEffect(() => {
         if (!canAdvance) {
@@ -80,11 +88,12 @@ export default function HeroCarousel({
 
     return (
         <div
+            ref={rootRef}
             className="pointer-events-none relative aspect-square w-full select-none"
             style={{ perspective: 1200 }}
             aria-label={alt}
         >
-            <div className="absolute inset-0 rounded-[2rem] bg-gradient-to-br from-white/15 to-white/5 ring-1 ring-white/15 backdrop-blur-sm" />
+            <div className="absolute inset-0 rounded-[2rem] bg-gradient-to-br from-white/15 to-white/5 ring-1 ring-white/15" />
             <div className="absolute inset-0 overflow-hidden rounded-[2rem]">
                 <AnimatePresence initial={false}>
                     <motion.img
@@ -99,7 +108,7 @@ export default function HeroCarousel({
                             duration: settings.transition_ms / 1000,
                             ease: [0.22, 1, 0.36, 1],
                         }}
-                        className="absolute inset-0 size-full object-contain p-4 drop-shadow-2xl"
+                        className="absolute inset-0 size-full object-contain p-4"
                     />
                 </AnimatePresence>
             </div>
