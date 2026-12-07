@@ -464,7 +464,7 @@ function OptionCard({
                         : 'border-slate-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md',
                 )}
             >
-                <div className="relative aspect-square w-full bg-slate-100">
+                <div className="relative aspect-square w-full overflow-hidden bg-slate-100">
                     {option.image ? (
                         <img
                             src={option.image}
@@ -545,7 +545,7 @@ function OptionCard({
                 soldOut && 'opacity-50',
             )}
         >
-            <div className="relative aspect-square w-full bg-slate-100">
+            <div className="relative aspect-square w-full overflow-hidden bg-slate-100">
                 {option.image ? (
                     <img
                         src={option.image}
@@ -2230,7 +2230,7 @@ export default function LandingPageShow({
                                 <GlowButton
                                     href="#order"
                                     size="lg"
-                                    className="w-full max-lg:order-first sm:w-auto sm:self-start"
+                                    className="w-full max-lg:order-first"
                                 >
                                     {selectedUnits > 0
                                         ? text.t('continue_to_order', {
