@@ -2230,7 +2230,7 @@ export default function LandingPageShow({
                                 <GlowButton
                                     href="#order"
                                     size="lg"
-                                    className="w-full sm:w-auto"
+                                    className="w-full max-lg:order-first sm:w-auto sm:self-start"
                                 >
                                     {selectedUnits > 0
                                         ? text.t('continue_to_order', {
