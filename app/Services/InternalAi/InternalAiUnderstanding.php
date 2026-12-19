@@ -57,7 +57,7 @@ class InternalAiUnderstanding
         foreach ([...$vocabulary['synonyms'], ...$vocabulary['corrections']] as $from => $to) {
             $from = (string) $from;
 
-            if (! isset($catalogue[$from])) {
+            if (! $this->known($from, $catalogue)) {
                 $text = $this->replacePhrase($text, $from, (string) $to);
             }
         }
@@ -75,8 +75,15 @@ class InternalAiUnderstanding
             function (array $match) use ($synonyms, $catalogue, $libraryTypos, &$corrected, &$sounds): string {
                 $word = $match[0];
 
-                // A word the catalogue uses keeps its own meaning.
-                if (isset($catalogue[$word])) {
+                // The same word typed without its hyphen ("tshirt") is the listed spelling.
+                if (is_string($catalogue[$word] ?? null)) {
+                    $corrected[$word] = $catalogue[$word];
+
+                    return $catalogue[$word];
+                }
+
+                // A word the catalogue uses, in the singular or the plural, keeps its own meaning.
+                if ($this->known($word, $catalogue)) {
                     return $word;
                 }
 
@@ -96,6 +103,14 @@ class InternalAiUnderstanding
                 if (! isset($synonyms[$word]) && ($bengali = InternalAiBengali::canonical($word)) !== null) {
                     $corrected[$word] = $bengali;
                     $word = $bengali;
+                }
+
+                // A misspelling of a word this shop's products use is that word ("umbrela" for
+                // "Umbrella"), not the generic category the library files the misspelling under.
+                if (isset($synonyms[$word]) && ($libraryTypos[$word] ?? false) && ($own = $this->correct($word, $catalogue, true)) !== null) {
+                    $corrected[$word] = $own;
+
+                    return $own;
                 }
 
                 if (isset($synonyms[$word])) {
@@ -354,12 +369,24 @@ class InternalAiUnderstanding
     }
 
     /**
+     * Whether the shop's own products, categories or brands use this word, as
+     * written or as its plural ("lamps" for a "Lamp"). Plain English plurals only.
+     *
+     * @param  array<string, true>  $catalogue
+     */
+    private function known(string $word, array $catalogue): bool
+    {
+        return isset($catalogue[$word])
+            || (preg_match('/^[a-z]{4,}s$/', $word) === 1 && isset($catalogue[Str::singular($word)]));
+    }
+
+    /**
      * The one word within a typo's distance: one edit for words of 4 to 7
      * letters, two from 8, same first letter. Two candidates mean no change.
      *
      * @param  array<string, true>  $catalogue
      */
-    private function correct(string $word, array $catalogue): ?string
+    private function correct(string $word, array $catalogue, bool $catalogueOnly = false): ?string
     {
         $length = strlen($word);
 
@@ -372,7 +399,7 @@ class InternalAiUnderstanding
         $allowed = $length >= 8 ? 2 : 1;
         $best = [];
 
-        foreach ([...InternalAiLexicon::SHOP_WORDS, ...array_keys($catalogue)] as $candidate) {
+        foreach ($catalogueOnly ? array_keys($catalogue) : [...InternalAiLexicon::SHOP_WORDS, ...array_keys($catalogue)] as $candidate) {
             $candidate = (string) $candidate;
 
             if (strlen($candidate) < 4 || $candidate[0] !== $word[0] || abs(strlen($candidate) - $length) > $allowed
@@ -452,7 +479,7 @@ class InternalAiUnderstanding
                 continue;
             }
 
-            if (array_diff(InternalAiText::tokens($phrase), array_keys($catalogue)) === []) {
+            if (array_filter(InternalAiText::tokens($phrase), fn (string $token): bool => ! $this->known($token, $catalogue)) === []) {
                 continue;
             }
 
@@ -476,7 +503,7 @@ class InternalAiUnderstanding
     private function applyContexts(string $text, array $catalogue): string
     {
         foreach ($this->library->contexts() as $term => $rule) {
-            if (isset($catalogue[$term]) || ! InternalAiText::has($text, [$term])) {
+            if ($this->known((string) $term, $catalogue) || ! InternalAiText::has($text, [$term])) {
                 continue;
             }
 
@@ -577,6 +604,11 @@ class InternalAiUnderstanding
                 foreach (InternalAiText::tokens($this->language->normalize((string) $text)) as $word) {
                     $words[$word] = true;
                     $words[Str::singular($word)] = true;
+
+                    // "tshirt" is the shop's "t-shirt": the listed spelling is kept as the value.
+                    if (str_contains($word, '-') && preg_match('/^[a-z]+(-[a-z]+)+$/', $word) === 1) {
+                        $words[str_replace('-', '', $word)] ??= $word;
+                    }
                 }
             }
 

@@ -72,6 +72,9 @@ class InternalAiService
     /** Set when the customer answered "which one?". */
     private ?int $chosenProductId = null;
 
+    /** The words of this message that may name a colour or size, with English colour names added. */
+    private string $optionText = '';
+
     /** @var array<string, mixed>|null */
     private ?array $cart = null;
 
@@ -98,6 +101,7 @@ class InternalAiService
     {
         $this->cart = null;
         $this->chosenProductId = null;
+        $this->optionText = '';
         $this->vocabulary->forget();
 
         $stored = $session->get(self::SESSION_KEY);
@@ -472,6 +476,8 @@ class InternalAiService
     private function productSummary(Product $product): string
     {
         $this->state['focus'] = $product->id;
+        $this->state['recent'] = array_slice(array_values(array_unique([$product->id, ...($this->state['recent'] ?? [])])), 0, 4);
+        unset($this->state['last_list']);
         $result = $this->tools->forProduct($product->id)->checkProductAvailability($product->name);
 
         if (! $result['found']) {
@@ -501,12 +507,163 @@ class InternalAiService
             }
         }
 
+        // "L", "blue in L", "size 42": the variants that fit what was asked, with their own price and stock.
+        $asked = $this->askedOptions($product);
+        $missing = '';
+
+        if ($asked['missing'] !== []) {
+            $missing = "\n".$this->say('option_missing', ['options' => $this->optionWords($asked['missing'])]);
+        } elseif ($asked['by'] !== []) {
+            $fitting = array_values(array_filter($variants, fn (array $variant): bool => $this->fitsOptions($variant, $asked['by'])));
+
+            if ($fitting !== []) {
+                $variants = $fitting;
+                $note .= ' '.$this->say('options_only', ['options' => $this->optionWords(array_values($asked['by']), ', ')]);
+                $this->state['asked'] = ['product' => $product->id, 'by' => $asked['by']];
+            } else {
+                $missing = "\n".$this->say('option_missing', ['options' => $this->optionWords(array_values($asked['by']))]);
+            }
+        }
+
         $lines = array_map(
             fn (array $variant): string => '- '.$this->optionLabel((array) $variant['attributes']).': '.$this->priceText($variant).' · '.$this->stockText($variant),
             $variants,
         );
 
-        return "**[{$result['name']}]({$result['url']})**{$note}\n".implode("\n", $lines);
+        return "**[{$result['name']}]({$result['url']})**{$note}{$missing}\n".implode("\n", $lines);
+    }
+
+    private const CONTRACTION_HEADS = ['i', 'what', 'it', 'that', 'there', 'here', 'he', 'she', 'who', 'let', 'how', 'where', 'when', 'you', 'we', 'they'];
+
+    /**
+     * The colours and sizes this message asks for on a product, by attribute name,
+     * plus a size or colour it asks for that the product does not offer. A single
+     * letter counts as a size only when it is written like one ("size L", "L",
+     * "blue in L", a capital), never as the "m" of "I m looking".
+     *
+     * @return array{by: array<string, string>, missing: list<string>, sizeMissing: bool}
+     */
+    private function askedOptions(Product $product): array
+    {
+        $none = ['by' => [], 'missing' => [], 'sizeMissing' => false];
+
+        if ($this->optionText === '' || $product->variants->isEmpty()) {
+            return $none;
+        }
+
+        $mentioned = array_values(array_filter(
+            $this->catalog->variants($product, $this->optionText)['mentioned'],
+            fn (string $value): bool => $this->isIntendedOption($value, $product),
+        ));
+        $offered = [];
+        $by = [];
+
+        foreach ($product->variants as $variant) {
+            foreach ((array) $variant->attributes as $name => $value) {
+                $value = mb_strtolower(trim((string) $value));
+                $offered[(string) $name][$value] = true;
+
+                if (in_array($value, $mentioned, true)) {
+                    $by[(string) $name] = $value;
+                }
+            }
+        }
+
+        // "red" after "size L": the earlier size still applies; a new size replaces it.
+        $memory = $this->state['asked'] ?? null;
+
+        if ($by !== [] && is_array($memory) && ($memory['product'] ?? null) === $product->id) {
+            $by = array_merge((array) $memory['by'], $by);
+        }
+
+        $missing = [];
+        $sizeName = collect(array_keys($offered))->first(fn (string $name): bool => preg_match('/size|সাইজ/iu', $name) === 1);
+
+        foreach ($this->sizesAsked() as $size) {
+            if ($sizeName !== null && ! isset($offered[$sizeName][$size]) && $this->isIntendedOption($size, $product)) {
+                $missing[] = mb_strtoupper($size);
+            }
+        }
+
+        $colourName = collect(array_keys($offered))->first(fn (string $name): bool => preg_match('/colou?r|রঙ|রং/iu', $name) === 1);
+
+        foreach (InternalAiText::tokens($this->optionText) as $word) {
+            if ($colourName !== null && preg_match('/^[a-z]+$/', $word) === 1 && $this->language->isOption($word) && preg_match('/^(xxl|xl|xs|s|m|l)$/', $word) !== 1
+                && ! isset($offered[$colourName][$word]) && ! in_array($word, $missing, true)) {
+                $missing[] = $word;
+            }
+        }
+
+        $missing = array_values(array_unique($missing));
+
+        return ['by' => $missing === [] ? $by : [], 'missing' => $missing, 'sizeMissing' => array_filter($missing, fn (string $value): bool => preg_match('/^(XXXL|XXL|XL|XS|S|M|L|\d{2})$/', $value) === 1) !== []];
+    }
+
+    /**
+     * Option values for a sentence: letter sizes in capitals ("L"), the rest as written.
+     *
+     * @param  list<string>  $values
+     */
+    private function optionWords(array $values, string $glue = ' + '): string
+    {
+        return implode($glue, array_map(fn (string $value): string => mb_strlen($value) <= 3 && preg_match('/^(xxxl|xxl|xl|xs|s|m|l)$/i', $value) === 1 ? mb_strtoupper($value) : $value, $values));
+    }
+
+    /** @return list<string> Sizes (S, XL, 42…) the message writes out, lower-case. */
+    private function sizesAsked(): array
+    {
+        preg_match_all('/(?<![\p{L}\p{N}\'\-])(xxxl|xxl|xl|xs|s|m|l|(?<=size )\d{2}|(?<=number )\d{2}|(?<=no )\d{2}|(?<=সাইজ )\d{2})(?![\p{L}\p{N}\'\-])/u', $this->optionText, $found);
+
+        return array_values(array_unique($found[1]));
+    }
+
+    /** Whether a colour or size value is meant as one here, and not an ordinary word or letter. */
+    private function isIntendedOption(string $value, Product $product): bool
+    {
+        if (mb_strlen($value) !== 1) {
+            return true;
+        }
+
+        $tokens = InternalAiText::tokens($this->optionText);
+        $position = array_search($value, $tokens, true);
+
+        if ($position === false) {
+            return false;
+        }
+
+        if ($position > 0 && in_array($tokens[$position - 1], self::CONTRACTION_HEADS, true)) {
+            return false;
+        }
+
+        // "size L", "in L", "number L"; or a capital letter in the customer's own message.
+        if (($position > 0 && in_array($tokens[$position - 1], ['size', 'in', 'number', 'no', 'সাইজ'], true))
+            || preg_match('/(?<![\p{L}\p{N}\'\-])'.preg_quote(mb_strtoupper($value), '/').'(?![\p{L}\p{N}\'\-])/u', $this->original) === 1) {
+            return true;
+        }
+
+        // Otherwise only when almost nothing else is being said: "blue one L", "L please".
+        $own = InternalAiText::tokens($this->language->normalize($product->name));
+        $rest = array_diff($this->catalog->terms($this->optionText), $own, [$value, 'size', 'color', 'colour', 'one', 'ones'], array_filter($tokens, fn (string $token): bool => $this->language->isOption($token)));
+
+        return count($rest) <= 1;
+    }
+
+    /** @param  array<string, mixed>  $variant  A variant row as AiAssistantTools returns it. @param  array<string, string>  $by */
+    private function fitsOptions(array $variant, array $by): bool
+    {
+        $values = [];
+
+        foreach ((array) $variant['attributes'] as $name => $value) {
+            $values[(string) $name] = mb_strtolower(trim((string) $value));
+        }
+
+        foreach ($by as $name => $value) {
+            if (($values[$name] ?? null) !== $value) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function details(string $text): string
@@ -584,15 +741,11 @@ class InternalAiService
             ->unique('id')
             ->values();
 
-        if ($products->count() < 2 && preg_match('/\b(them|these|those|both|duita)\b|এগুলো|দুটো|দুটি/u', $text) === 1) {
-            $products = $this->catalog->visibleMany(array_slice($this->state['products'] ?? [], 0, 2));
-        }
-
         if ($products->count() < 2) {
-            return $this->say('compare_need');
+            return $this->compareFromContext() ?? $this->say('compare_need');
         }
 
-        return $products->take(2)->map(fn (Product $product): string => $this->productSummary($product))->implode("\n\n");
+        return $this->compareFacts($products->take(2)->values());
     }
 
     private function categories(): string
@@ -1199,7 +1352,14 @@ class InternalAiService
             $top = $hits->where('matched', $best['matched']);
 
             if ($top->count() > 1) {
-                return ['product' => null, 'choices' => $top->pluck('product')->take(5)->values()];
+                // "and the pro?": among equal matches, the one in the line of the product in view.
+                $inLine = $focus === null ? collect() : $top->filter(fn (array $hit): bool => $this->sameLine($focus, $hit['product']))->values();
+
+                if ($inLine->count() === 1) {
+                    return ['product' => $inLine->first()['product'], 'choices' => collect()];
+                }
+
+                return ['product' => null, 'choices' => ($inLine->count() > 1 ? $inLine : $top)->pluck('product')->take(5)->values()];
             }
         }
 
@@ -1312,6 +1472,7 @@ class InternalAiService
     private function listProducts(Collection $products): string
     {
         $this->state['products'] = $products->pluck('id')->values()->all();
+        $products->count() > 1 ? $this->state['last_list'] = $this->state['products'] : $this->state['last_list'] = null;
 
         if ($products->count() === 1) {
             $this->state['focus'] = $products->first()->id;
