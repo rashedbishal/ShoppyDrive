@@ -42,6 +42,9 @@ class InternalAiCatalog
         'পাওয়া', 'যাবে', 'যায়', 'পাব', 'পাবো', 'দেওয়া', 'দেয়া', 'নাকি', 'above', 'over', 'below', 'within', 'least', 'minimum', 'maximum', 'max', 'min', 'pawa', 'jabe', 'jay', 'pabo', 'nibo', 'nebo', 'dekhacchi', 'aro', 'arekta', 'kom', 'beshi',
     ];
 
+    /** The words that name an option, not a product: "red t-shirt in size L" looks for the t-shirt. */
+    public const OPTION_LABELS = ['size', 'sizes', 'color', 'colour', 'colors', 'colours', 'সাইজ', 'রঙ', 'রং', 'রঙের', 'কালার'];
+
     public function __construct(private readonly InternalAiLanguage $language) {}
 
     /** @return list<string> The words of a message that could name a product. */
@@ -141,7 +144,7 @@ class InternalAiCatalog
 
     private function searchListings(array $terms): Collection
     {
-        $needed = array_values(array_filter($terms, fn (string $term): bool => ! $this->language->isOption($term) && mb_strlen($term) >= 3));
+        $needed = array_values(array_filter($terms, fn (string $term): bool => ! $this->language->isOption($term) && ! in_array($term, self::OPTION_LABELS, true) && mb_strlen($term) >= 3));
 
         if ($needed === []) {
             return collect();

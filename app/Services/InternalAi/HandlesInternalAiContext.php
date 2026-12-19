@@ -404,7 +404,11 @@ trait HandlesInternalAiContext
 
     private const COMPARE_ASK = '/\bwhich (one |product |model )?(is|are|would be|will be|should i (buy|choose|pick|get|take))?\s*(better|best|good|worth)\b|\bwhich (one )?(is )?(the )?(better|best)\b|\bbetter (one|option|choice)\b|\bwhat(\'s| is) the difference\b|\b(any )?differences?\b|\bhow (do|are|is) (they|these|those|the two|it) (differ|different)\b|কোনটা (ভালো|ভাল|সেরা)|কোনটি (ভালো|ভাল|সেরা)|পার্থক্য|\bkon ?ta (bhalo|valo|better|best)\b|\bkonta (bhalo|valo)\b|\bpar?thokko\b|\bpoartokko\b/u';
 
-    /** Whether two products belong to one line ("Nova Earbuds" and "Nova Earbuds Pro"): two shared name words, or the same first word. */
+    /**
+     * Whether two products belong to one line ("Nova Earbuds" and "Nova Earbuds Pro"): the shorter
+     * name is the start of the longer one, or both begin with the same two words. One shared first
+     * word is not enough: a shop may start every name with the same word.
+     */
     private function sameLine(Product $a, Product $b): bool
     {
         if ($a->id === $b->id) {
@@ -414,7 +418,18 @@ trait HandlesInternalAiContext
         $first = InternalAiText::tokens($this->language->normalize($a->name));
         $second = InternalAiText::tokens($this->language->normalize($b->name));
 
-        return $first !== [] && $second !== [] && (count(array_intersect($first, $second)) >= 2 || $first[0] === $second[0]);
+        if ($first === [] || $second === []) {
+            return false;
+        }
+
+        $shorter = count($first) <= count($second) ? $first : $second;
+        $longer = $shorter === $first ? $second : $first;
+
+        if (array_slice($longer, 0, count($shorter)) === $shorter) {
+            return true;
+        }
+
+        return count($first) >= 2 && count($second) >= 2 && array_slice($first, 0, 2) === array_slice($second, 0, 2);
     }
 
     /** @return Collection<int, Product> The product and the visible products of its line, the product first. */
@@ -427,7 +442,7 @@ trait HandlesInternalAiContext
         }
 
         $related = Product::query()->visible()->with('variants')->where('id', '!=', $product->id)
-            ->where('name', 'like', '%'.str_replace(['%', '_'], ['\\%', '\\_'], $first).'%')->limit(20)->get()
+            ->where('name', 'like', '%'.str_replace(['%', '_'], ['\\%', '\\_'], $first).'%')->limit(60)->get()
             ->filter(fn (Product $other): bool => $this->sameLine($product, $other))->values();
 
         return collect([$product])->concat($related)->values();
@@ -447,13 +462,18 @@ trait HandlesInternalAiContext
             return ['compare' => $listed];
         }
 
+        $recent = $this->catalog->visibleMany(array_values((array) ($this->state['recent'] ?? [])));
+
+        // The two products viewed last, when they belong together ("TEST Buds", then "TEST Buds Pro").
+        if ($recent->count() >= 2 && $this->sameLine($recent[0], $recent[1])) {
+            return ['compare' => $recent->take(2)->values()];
+        }
+
         $focus = isset($this->state['focus']) ? $this->catalog->visible((int) $this->state['focus']) : null;
 
         if ($focus !== null && ($line = $this->lineOf($focus))->count() >= 2) {
             return ['compare' => $line->take(3)->values()];
         }
-
-        $recent = $this->catalog->visibleMany(array_values((array) ($this->state['recent'] ?? [])));
 
         if ($listed->count() > 3) {
             return ['ask' => $listed->take(5)->values()];
@@ -537,24 +557,32 @@ trait HandlesInternalAiContext
         return $intent === 'compare' && $left !== [] ? null : ($this->compareFromContext() ?? $this->say('compare_need'));
     }
 
+    private const BASE_WORDS = '/\b(normal|regular|basic|standard|base|plain|simple)( one| ones| version| model)?\b|সাধারণ|নরমাল|রেগুলার|বেসিক/u';
+
     /** "and the normal one?": the base product of the line in view. */
     private function baseOfLine(string $text): ?string
     {
         $focus = isset($this->state['focus']) ? $this->catalog->visible((int) $this->state['focus']) : null;
 
-        if ($focus === null || preg_match('/\b(normal|regular|basic|standard|base|plain|simple)( one| ones| version| model)?\b|সাধারণ|নরমাল|রেগুলার|বেসিক/u', $text) !== 1) {
+        if ($focus === null || preg_match(self::BASE_WORDS, $text) !== 1) {
             return null;
         }
 
-        $line = $this->lineOf($focus);
+        $base = $this->baseProductOf($focus);
 
-        if ($line->count() < 2) {
+        if ($base === null) {
             return null;
         }
-
-        $base = $line->sortBy(fn (Product $product): int => count(InternalAiText::tokens($this->language->normalize($product->name))))->first();
 
         return $base->id === $focus->id ? $this->say('base_is_this')."\n".$this->productSummary($focus) : $this->productSummary($base);
+    }
+
+    /** The standard product of a line (the shortest name), or null when the product has no line. */
+    private function baseProductOf(Product $product): ?Product
+    {
+        $line = $this->lineOf($product);
+
+        return $line->count() < 2 ? null : $line->sortBy(fn (Product $other): int => count(InternalAiText::tokens($this->language->normalize($other->name))))->first();
     }
 
     /**
@@ -573,10 +601,23 @@ trait HandlesInternalAiContext
             return true;
         }
 
+        // "your store warranty policy", "do you give warranty on products": about the shop, whatever is in view.
+        // Without such wording a warranty question still goes to the product in view.
+        if (preg_match(self::SHOP_MARKERS, $text.' '.$understood) === 1
+            || (preg_match(self::SHOP_SOFT_MARKERS, $text.' '.$understood) === 1 && preg_match(self::PRONOUN, $text) !== 1)) {
+            return false;
+        }
+
         $focus = isset($this->state['focus']) ? $this->catalog->visible((int) $this->state['focus']) : null;
 
         return $focus !== null && $this->facts->evidence($focus, $concepts, [])['found'] !== [];
     }
+
+    /** Words that make a question about the shop itself: "your store", "the shop's policy". */
+    private const SHOP_MARKERS = '/\b(your|ur|store|shop|company|policy|policies|terms)\b|আপনাদের|আপনার দোকান|দোকান|পলিসি|নীতি|apnader|dokan/u';
+
+    /** Wording that is about the shop unless the customer points at the product ("it", "this"). */
+    private const SHOP_SOFT_MARKERS = '/\b(do you (give|offer|provide)|you give|you offer|on (all |your |the )?products|on (all |your )?items)\b/u';
 
     /**
      * A question that names a specification of the product it is about ("battery
@@ -681,6 +722,12 @@ trait HandlesInternalAiContext
     {
         // "between 1000 and 2000" is one range, not two requests.
         $text = preg_replace('/(?<=\d)\s+(and|ar|আর|এবং)\s+(?=\d)/u', ' ¦$1¦ ', $text) ?? $text;
+        // "compare the normal one and the Pro. Which is better?": the "and" joins the two products.
+        $text = preg_replace_callback(
+            '/\b(compare|comparison|difference between|differences? of)\b[^?.।]*/iu',
+            fn (array $match): string => preg_replace('/\s+(and|ar|আর|এবং)\s+/u', ' ¦$1¦ ', $match[0]) ?? $match[0],
+            $text,
+        ) ?? $text;
         $clauses = preg_split('/\s+(?:and then|and also|and|then|ebong|arr|ar)\s+|\s+(?:এবং|আর)\s+|(?<=[?।])\s+|\s*;\s*/u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
         $clauses = array_map(fn (string $clause): string => preg_replace('/ ¦(\S+)¦ /u', ' $1 ', $clause) ?? $clause, $clauses);
@@ -935,6 +982,35 @@ trait HandlesInternalAiContext
     }
 
     /**
+     * Products found only through their listings, when the message also asks for a colour or size:
+     * a product that has the option is shown with that option's own price and stock; one that lacks it
+     * says so and lists what it does come in. Null when no option was asked, so the plain listing stays.
+     *
+     * @param  Collection<int, Product>  $products
+     * @param  list<string>  $words  The product words of the message, without options.
+     */
+    private function listingWithOptions(Collection $products, array $words): ?string
+    {
+        $asked = $products->mapWithKeys(fn (Product $product): array => [$product->id => $product->variants->isEmpty() ? null : $this->askedOptions($product)]);
+
+        if ($asked->filter()->every(fn (array $options): bool => $options['by'] === [] && $options['missing'] === [])) {
+            return null;
+        }
+
+        $keep = $products->filter(fn (Product $product): bool => $asked[$product->id] === null || ($asked[$product->id]['missing'] === [] && $asked[$product->id]['by'] !== []))->values();
+
+        if ($keep->isEmpty()) {
+            return $products->take(3)->map(fn (Product $product): string => $this->productSummary($product))->implode("\n\n");
+        }
+
+        if ($keep->count() === 1) {
+            return $this->productSummary($keep->first());
+        }
+
+        return $this->say('concept_found', ['what' => implode(' ', $words)])."\n".$this->listProducts($keep->take(4)->values());
+    }
+
+    /**
      * Answers from what the shop wrote about a product, or finds products whose
      * own data speaks about a feature. Null when the message is about neither.
      * Only what the record contains is ever stated; a feature it does not
@@ -1021,9 +1097,16 @@ trait HandlesInternalAiContext
 
             if ($hits->isNotEmpty() && $hits->every(fn (array $hit): bool => ($hit['listing'] ?? false) === true)) {
                 $this->state['last_intent'] = 'recommend';
+                $words = array_values(array_filter($others, fn (string $term): bool => ! $this->language->isOption($term) && ! in_array($term, InternalAiCatalog::OPTION_LABELS, true)));
+
+                // "red t-shirt in size L": the options asked are checked against each product's real variants.
+                if (($byOptions = $this->listingWithOptions($hits->pluck('product')->values(), $words)) !== null) {
+                    return $byOptions;
+                }
+
                 unset($this->state['focus'], $this->state['colour']);
 
-                return $this->say('concept_found', ['what' => implode(' ', $others)])."\n".$this->listProducts($hits->take(4)->pluck('product')->values());
+                return $this->say('concept_found', ['what' => implode(' ', $words === [] ? $others : $words)])."\n".$this->listProducts($hits->take(4)->pluck('product')->values());
             }
         }
 
@@ -1136,6 +1219,17 @@ trait HandlesInternalAiContext
             }
 
             return $this->say('suggest_none');
+        }
+
+        // "looking for TEST Tee": a product named in full, with options, is shown with its own variants,
+        // not as a list line with the parent's price and stock.
+        if ($named && $max === null && $min === null && ! $gift) {
+            $top = $this->catalog->search($text, $terms)->first();
+            $target = $top !== null && $top['exact'] ? $top['product'] : ($result['matchedTerms'] && $products->count() === 1 ? $products->first() : null);
+
+            if ($target !== null && $target->variants->isNotEmpty()) {
+                return $this->productSummary($target);
+            }
         }
 
         $heading = $result['matchedTerms'] || $category !== null || $brand !== null ? 'found' : 'suggest_picks';

@@ -569,23 +569,32 @@ class InternalAiService
             }
         }
 
+        $sizeName = collect(array_keys($offered))->first(fn (string $name): bool => preg_match('/size|সাইজ/iu', $name) === 1);
+        $colourName = collect(array_keys($offered))->first(fn (string $name): bool => preg_match('/colou?r|রঙ|রং/iu', $name) === 1);
+
         // "red" after "size L": the earlier size still applies; a new size replaces it.
         $memory = $this->state['asked'] ?? null;
 
         if ($by !== [] && is_array($memory) && ($memory['product'] ?? null) === $product->id) {
-            $by = array_merge((array) $memory['by'], $by);
+            $remembered = (array) $memory['by'];
+
+            // "size L" or "colour red" names one kind of option outright: it starts over for the other kinds.
+            $label = match (true) {
+                $sizeName !== null && array_keys($by) === [$sizeName] && preg_match('/\bsizes?\b|সাইজ/u', $this->optionText) === 1 => $sizeName,
+                $colourName !== null && array_keys($by) === [$colourName] && preg_match('/\bcolou?rs?\b|রঙ|রং|কালার/u', $this->optionText) === 1 => $colourName,
+                default => null,
+            };
+
+            $by = array_merge($label === null ? $remembered : array_intersect_key($remembered, [$label => true]), $by);
         }
 
         $missing = [];
-        $sizeName = collect(array_keys($offered))->first(fn (string $name): bool => preg_match('/size|সাইজ/iu', $name) === 1);
 
         foreach ($this->sizesAsked() as $size) {
             if ($sizeName !== null && ! isset($offered[$sizeName][$size]) && $this->isIntendedOption($size, $product)) {
                 $missing[] = mb_strtoupper($size);
             }
         }
-
-        $colourName = collect(array_keys($offered))->first(fn (string $name): bool => preg_match('/colou?r|রঙ|রং/iu', $name) === 1);
 
         foreach (InternalAiText::tokens($this->optionText) as $word) {
             if ($colourName !== null && preg_match('/^[a-z]+$/', $word) === 1 && $this->language->isOption($word) && preg_match('/^(xxl|xl|xs|s|m|l)$/', $word) !== 1
@@ -740,6 +749,12 @@ class InternalAiService
             ->filter()
             ->unique('id')
             ->values();
+
+        // "compare the normal one and the Pro": the base product of the named product's line.
+        if ($products->count() === 1 && collect($parts)->contains(fn (string $part): bool => preg_match(self::BASE_WORDS, $part) === 1 && $this->catalog->search(trim($part), $this->catalog->terms($part))->isEmpty())
+            && ($base = $this->baseProductOf($products->first())) !== null && $base->id !== $products->first()->id) {
+            $products = collect([$base, $products->first()]);
+        }
 
         if ($products->count() < 2) {
             return $this->compareFromContext() ?? $this->say('compare_need');
