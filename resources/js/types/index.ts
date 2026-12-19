@@ -101,6 +101,7 @@ export interface AppSettings {
     whatsapp_number?: string | null;
     messenger_link?: string | null;
     ai_assistant_enabled?: boolean;
+    ai_assistant_internal?: boolean;
     free_delivery_threshold?: number | null;
     shipping_rate_inside_dhaka?: number;
     shipping_rate_outside_dhaka?: number;

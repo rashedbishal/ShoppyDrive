@@ -28,6 +28,7 @@ use App\Http\Controllers\Admin\FlashSaleController;
 use App\Http\Controllers\Admin\HeroSlideController;
 use App\Http\Controllers\Admin\HomepageController;
 use App\Http\Controllers\Admin\IncompleteOrderController;
+use App\Http\Controllers\Admin\InternalAiLanguageController;
 use App\Http\Controllers\Admin\LandingPageController as AdminLandingPageController;
 use App\Http\Controllers\Admin\MarketingSettingsController;
 use App\Http\Controllers\Admin\MetaTrackingLogController;
@@ -278,6 +279,11 @@ Route::middleware(['redirect-customer-from-admin', 'admin', 'admin.session', 'hi
     Route::post('settings/sms-forwarder/push-keys', [SmsForwarderSettingsController::class, 'generatePushKeys'])->name('settings.sms-forwarder.push-keys.generate')->middleware(['admin.mother', 'throttle:mother-actions']);
     Route::get('settings/ai-assistant', [AiAssistantSettingsController::class, 'index'])->name('settings.ai-assistant.index')->middleware(AdminSections::middleware('ai_assistant', 'view'));
     Route::post('settings/ai-assistant', [AiAssistantSettingsController::class, 'update'])->name('settings.ai-assistant.update')->middleware(AdminSections::middleware('ai_assistant', 'update'));
+    Route::get('settings/ai-assistant/language', [InternalAiLanguageController::class, 'index'])->name('settings.ai-assistant.language.index')->middleware(AdminSections::middleware('ai_assistant', 'view'));
+    Route::post('settings/ai-assistant/language', [InternalAiLanguageController::class, 'update'])->name('settings.ai-assistant.language.update')->middleware(AdminSections::middleware('ai_assistant', 'update'));
+    Route::post('settings/ai-assistant/language/preview', [InternalAiLanguageController::class, 'preview'])->name('settings.ai-assistant.language.preview')->middleware(AdminSections::middleware('ai_assistant', 'update'));
+    Route::post('settings/ai-assistant/language/unknown/{id}/dismiss', [InternalAiLanguageController::class, 'dismiss'])->where('id', '[a-f0-9]{40}')->name('settings.ai-assistant.language.dismiss')->middleware(AdminSections::middleware('ai_assistant', 'update'));
+    Route::post('settings/ai-assistant/language/clear-unknown', [InternalAiLanguageController::class, 'clearUnknown'])->name('settings.ai-assistant.language.clear-unknown')->middleware(AdminSections::middleware('ai_assistant', 'update'));
     Route::get('settings/display-order', [DisplayOrderSettingsController::class, 'index'])->name('settings.display-order.index')->middleware(AdminSections::middleware('display_order', 'view'));
     Route::post('settings/display-order', [DisplayOrderSettingsController::class, 'update'])->name('settings.display-order.update')->middleware(AdminSections::middleware('display_order', 'update'));
 

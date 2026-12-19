@@ -5,7 +5,9 @@ namespace App\Providers;
 use App\Models\Admin;
 use App\Models\Order;
 use App\Models\Setting;
+use App\Services\InternalAi\InternalAiCatalogVersion;
 use App\Services\OrderPermanentDeletionService;
+use App\Support\AiAssistantConfig;
 use App\Support\Health\DiskSpaceCheck;
 use App\Support\ImageVariants;
 use App\Support\PasswordPolicy;
@@ -63,6 +65,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureRateLimiting();
         $this->configureActivityLogCauser();
         $this->configureHealthChecks();
+        InternalAiCatalogVersion::watch();
 
         // Guard against double-registering on persistent-worker setups
         // (Octane, or a long-lived `artisan serve` process reusing the
@@ -261,7 +264,11 @@ class AppServiceProvider extends ServiceProvider
         // admin-tunable, like cart-state.
         RateLimiter::for('live-viewers', fn (Request $request) => Limit::perMinute(240)->by('ip:'.$request->ip()));
 
-        RateLimiter::for('ai-assistant', fn (Request $request) => Limit::perHour(20)->by($request->user()?->id ?? 'ip:'.$request->ip()));
+        // Internal AI (DISC-173) uses no external quota and needs several
+        // messages per task, so it has its own, separately counted allowance.
+        RateLimiter::for('ai-assistant', fn (Request $request) => AiAssistantConfig::provider() === AiAssistantConfig::PROVIDER_INTERNAL
+            ? Limit::perHour(60)->by('internal:'.($request->user()?->id ?? 'ip:'.$request->ip()))
+            : Limit::perHour(20)->by($request->user()?->id ?? 'ip:'.$request->ip()));
 
         // The bKash/Nagad SMS-forwarder phone: only requests with a wrong
         // token count, so the real phone is never blocked however many SMS

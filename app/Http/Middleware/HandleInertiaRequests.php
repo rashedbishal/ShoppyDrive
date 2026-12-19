@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\Wishlist;
 use App\Services\BundleService;
 use App\Support\AdminListUrl;
+use App\Support\AiAssistantConfig;
 use App\Support\BrandColor;
 use App\Support\CartManager;
 use App\Support\ImageVariants;
@@ -298,6 +299,8 @@ class HandleInertiaRequests extends Middleware
             'whatsapp_number' => $db->get('whatsapp_number'),
             'messenger_link' => $db->get('messenger_link'),
             'ai_assistant_enabled' => (bool) $db->get('ai_assistant_enabled', false),
+            // Only which widget texts to show; no key or other AI setting.
+            'ai_assistant_internal' => $db->get('ai_assistant_provider') === AiAssistantConfig::PROVIDER_INTERNAL,
             'google_login_enabled' => filled(config('services.google.client_id')),
             'facebook_login_enabled' => filled(config('services.facebook.client_id')),
             'referral_enabled' => (bool) $db->get('referral_enabled', false),

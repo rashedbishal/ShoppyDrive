@@ -58,12 +58,32 @@ class AiAssistantTools
     /** Keeps a hallucinated or malicious quantity from doing anything unusual — same spirit as PendingCodLimit's per-product cap. */
     private const MAX_CART_QUANTITY = 20;
 
+    /** Set only on a clone made by forProduct(); null means "resolve by name" as usual. */
+    private ?int $pinnedProductId = null;
+
+    private ?int $pinnedVariantId = null;
+
     public function __construct(
         private readonly CartManager $cartManager,
         private readonly OrderCancellationService $cancellation,
         private readonly ReturnRequestService $returns,
         private readonly LoyaltyPointsService $loyalty,
     ) {}
+
+    /**
+     * A copy of these tools that acts on exactly this product (and variant)
+     * instead of resolving a typed name. For a caller that has already
+     * identified them, such as the Internal AI; the product must still be
+     * publicly visible.
+     */
+    public function forProduct(int $productId, ?int $variantId = null): static
+    {
+        $tools = clone $this;
+        $tools->pinnedProductId = $productId;
+        $tools->pinnedVariantId = $variantId;
+
+        return $tools;
+    }
 
     /**
      * @return array<string, mixed>
@@ -905,7 +925,11 @@ class AiAssistantTools
         $variantId = null;
 
         if ($product->variants->isNotEmpty()) {
-            $variant = $variantDescription !== null ? $this->matchVariant($product, $variantDescription) : null;
+            $variant = match (true) {
+                $this->pinnedVariantId !== null => $product->variants->firstWhere('id', $this->pinnedVariantId),
+                $variantDescription !== null => $this->matchVariant($product, $variantDescription),
+                default => null,
+            };
 
             if ($variant === null) {
                 return [
@@ -1116,6 +1140,10 @@ class AiAssistantTools
      */
     private function resolveProductByName(string $name, array $columns, array $with = []): ?Product
     {
+        if ($this->pinnedProductId !== null) {
+            return Product::query()->visible()->whereKey($this->pinnedProductId)->with($with)->first($columns);
+        }
+
         $product = Product::query()
             ->visible()
             ->where(fn ($q) => ProductSearchQuery::apply($q, $name, includeShortDescription: false))

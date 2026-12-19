@@ -1,11 +1,11 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import { AnimatePresence, m as motion } from 'framer-motion';
 import { Bot, Send, X } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { getXsrfToken } from '@/lib/csrf';
 import { cn } from '@/lib/utils';
 import { useCartStore } from '@/stores/cartStore';
-import type { Cart } from '@/types';
+import type { Cart, SharedPageProps } from '@/types';
 
 type ChatMessage = {
     role: 'user' | 'assistant';
@@ -86,6 +86,35 @@ function convertMarkdownTablesToLists(text: string): string {
 // clickable, with the punctuation still shown right after it as plain text.
 const URL_TRAILING_PUNCTUATION = /[.,!?;:)]+$/;
 
+/** Inertia links stay inside the site; another site needs a normal link. */
+function MessageLink({
+    href,
+    children,
+}: {
+    href: string;
+    children: React.ReactNode;
+}): React.JSX.Element {
+    const className = 'underline underline-offset-2';
+    const external =
+        typeof window !== 'undefined' &&
+        new URL(href, window.location.origin).origin !== window.location.origin;
+
+    return external ? (
+        <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={className}
+        >
+            {children}
+        </a>
+    ) : (
+        <Link href={href} className={className}>
+            {children}
+        </Link>
+    );
+}
+
 function renderMessageContent(rawText: string): React.ReactNode {
     const text = convertMarkdownTablesToLists(rawText);
     // Three alternatives, tried in this order at each position: a markdown
@@ -112,13 +141,9 @@ function renderMessageContent(rawText: string): React.ReactNode {
 
         if (match[1] !== undefined) {
             nodes.push(
-                <Link
-                    key={key++}
-                    href={match[2]}
-                    className="underline underline-offset-2"
-                >
+                <MessageLink key={key++} href={match[2]}>
                     {match[1]}
-                </Link>,
+                </MessageLink>,
             );
         } else if (match[3] !== undefined) {
             nodes.push(<strong key={key++}>{match[3]}</strong>);
@@ -131,13 +156,9 @@ function renderMessageContent(rawText: string): React.ReactNode {
             }
 
             nodes.push(
-                <Link
-                    key={key++}
-                    href={url}
-                    className="underline underline-offset-2"
-                >
+                <MessageLink key={key++} href={url}>
                     {url}
-                </Link>,
+                </MessageLink>,
             );
 
             if (trailing !== '') {
@@ -160,17 +181,28 @@ const STORAGE_KEY = 'shoppydrive-ai-assistant-v2';
 // bound over a long conversation.
 const MAX_HISTORY_MESSAGES = 20;
 
+// `owner` is the account the conversation belongs to ('guest' when signed
+// out), so logging out or switching accounts never shows the previous
+// person's chat.
 type StoredState = {
+    owner: string;
     messages: ChatMessage[];
 };
 
-function loadStoredState(): StoredState {
+function loadStoredState(owner: string): ChatMessage[] {
     try {
         const raw = sessionStorage.getItem(STORAGE_KEY);
+        const state = raw ? (JSON.parse(raw) as StoredState) : null;
 
-        return raw ? JSON.parse(raw) : { messages: [] };
+        if (state !== null && state.owner !== owner) {
+            sessionStorage.removeItem(STORAGE_KEY);
+
+            return [];
+        }
+
+        return state?.messages ?? [];
     } catch {
-        return { messages: [] };
+        return [];
     }
 }
 
@@ -187,17 +219,54 @@ const WELCOME: ChatMessage = {
     text: 'Hi! I can help with product questions and order status. What can I help you with?',
 };
 
-export default function AiAssistantPanel({
-    open,
-    onClose,
-}: {
+// Internal AI answers in English and Bengali, so its fixed texts show both.
+const INTERNAL_WELCOME: ChatMessage = {
+    role: 'assistant',
+    text: 'Hi! Ask me about products, prices, delivery or your order.\nআসসালামু আলাইকুম! পণ্য, দাম, ডেলিভারি বা আপনার অর্ডার সম্পর্কে জিজ্ঞেস করুন।',
+};
+
+const TEXTS = {
+    groq: {
+        welcome: WELCOME,
+        placeholder: 'Ask about a product or order…',
+        failed: "Sorry, I couldn't reach the assistant just now. Please try again in a moment.",
+        limited:
+            "Sorry, I couldn't reach the assistant just now. Please try again in a moment.",
+    },
+    internal: {
+        welcome: INTERNAL_WELCOME,
+        placeholder: 'Ask here… / এখানে লিখুন…',
+        failed: 'Sorry, something went wrong. Please try again in a moment.\nদুঃখিত, সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।',
+        limited:
+            'You have sent too many messages. Please try again later.\nঅনেক বেশি মেসেজ পাঠানো হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।',
+    },
+};
+
+type PanelProps = {
     open: boolean;
     onClose: () => void;
-}): React.JSX.Element | null {
-    const [messages, setMessages] = useState<ChatMessage[]>(() => {
-        const stored = loadStoredState();
+};
 
-        return stored.messages.length > 0 ? stored.messages : [WELCOME];
+export default function AiAssistantPanel(props: PanelProps): React.JSX.Element {
+    const userId = usePage<SharedPageProps>().props.auth.user?.id;
+    const owner = userId === undefined ? 'guest' : String(userId);
+
+    // A different account gets a fresh chat.
+    return <Conversation key={owner} owner={owner} {...props} />;
+}
+
+function Conversation({
+    open,
+    onClose,
+    owner,
+}: PanelProps & { owner: string }): React.JSX.Element {
+    const internal =
+        usePage<SharedPageProps>().props.settings?.ai_assistant_internal;
+    const texts = internal ? TEXTS.internal : TEXTS.groq;
+    const [messages, setMessages] = useState<ChatMessage[]>(() => {
+        const stored = loadStoredState(owner);
+
+        return stored.length > 0 ? stored : [texts.welcome];
     });
     const [input, setInput] = useState('');
     const [sending, setSending] = useState(false);
@@ -218,7 +287,7 @@ export default function AiAssistantPanel({
         // Only real prior turns — not the local-only welcome message, which
         // the model was never a party to.
         const priorHistory = messages
-            .filter((m) => m !== WELCOME)
+            .filter((m) => m !== texts.welcome)
             .slice(-MAX_HISTORY_MESSAGES)
             .map((m) => ({ role: m.role, content: m.text }));
 
@@ -229,6 +298,7 @@ export default function AiAssistantPanel({
         setMessages(nextMessages);
         setInput('');
         setSending(true);
+        let failure = texts.failed;
 
         try {
             const response = await fetch(route('assistant.chat'), {
@@ -246,6 +316,10 @@ export default function AiAssistantPanel({
                 }),
             });
 
+            if (response.status === 429) {
+                failure = texts.limited;
+            }
+
             if (!response.ok) {
                 throw new Error('Request failed');
             }
@@ -260,7 +334,7 @@ export default function AiAssistantPanel({
                 { role: 'assistant', text: data.reply },
             ];
             setMessages(withReply);
-            saveStoredState({ messages: withReply });
+            saveStoredState({ owner, messages: withReply });
 
             // The assistant modifies the customer's real, server-side cart
             // directly (add/update/coupon tools) — this is what brings that
@@ -274,7 +348,7 @@ export default function AiAssistantPanel({
                 ...nextMessages,
                 {
                     role: 'assistant',
-                    text: "Sorry, I couldn't reach the assistant just now. Please try again in a moment.",
+                    text: failure,
                 },
             ]);
         } finally {
@@ -363,7 +437,7 @@ export default function AiAssistantPanel({
                             maxLength={1000}
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
-                            placeholder="Ask about a product or order…"
+                            placeholder={texts.placeholder}
                             className="h-10 flex-1 rounded-full border border-slate-200 px-4 text-sm focus:ring-1 focus:ring-[var(--color-primary)] focus:outline-none"
                         />
                         <button

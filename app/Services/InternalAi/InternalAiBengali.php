@@ -1,0 +1,322 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\InternalAi;
+
+/**
+ * Bengali spelling variation. Bengali has several letters that sound alike
+ * (ি ী, ড় র, ন ণ, শ ষ স, ে া in speech), and people type words with a
+ * different one, a doubled consonant or a half-letter where there is none
+ * (দাম্ম, কিন্তে, পাউয়া). This maps such a spelling to the shop word it is
+ * closest to.
+ *
+ * It is a correction of one word to one listed word, never a general
+ * replacement:
+ *  - only words on the list below are ever the target;
+ *  - words of one or two letters are untouched, as are negations;
+ *  - a word the catalogue uses (a product or brand name) is untouched (the
+ *    caller checks that);
+ *  - if two listed words would both fit, nothing is changed.
+ */
+class InternalAiBengali
+{
+    /** Shop words people mistype. Case, order and endings do not matter. */
+    public const TARGETS = [
+        'ঘড়ি', 'দাম', 'কিনতে', 'কিনব', 'কিনবো', 'চাই', 'দেখাও', 'দেখান', 'দেখাবেন', 'দেখতে', 'পাওয়া', 'যাবে', 'ডেলিভারি', 'চার্জ',
+        'অর্ডার', 'বাতিল', 'ফেরত', 'রিটার্ন', 'পলিসি', 'কুপন', 'অফার', 'ডিসকাউন্ট', 'ছাড়', 'স্টক', 'আছে', 'সাজেস্ট', 'উপহার', 'গিফট',
+        'টাকা', 'মধ্যে', 'ভালো', 'সস্তা', 'বেশি', 'জুতা', 'শার্ট', 'ব্যাগ', 'খেলনা', 'পেমেন্ট', 'বিকাশ', 'নগদ', 'রিভিউ', 'তুলনা',
+        'কার্ট', 'আমার', 'আপনার', 'কোথায়', 'কীভাবে', 'কিভাবে', 'ফোন', 'মোবাইল', 'লাগবে', 'দিন', 'কত', 'বিস্তারিত', 'পণ্য', 'ঠিকানা',
+        'শিপিং', 'ট্র্যাক', 'ক্যাশ', 'সাইজ', 'রঙ', 'কালো', 'সাদা', 'নীল', 'সবুজ', 'হলুদ', 'লাল', 'গোলাপি',
+    ];
+
+    /** Words that decide an answer's meaning; never altered, never a target. */
+    public const NEVER = ['না', 'নেই', 'নাই', 'নয়', 'নি', 'নয়', 'হ্যাঁ', 'হ্যা', 'জি', 'জ্বি', 'বাদ', 'থাক', 'থাকুক', 'ছাড়া'];
+
+    /** Endings Bengali puts on a word. */
+    private const ENDINGS = ['গুলোর', 'গুলো', 'গুলি', 'টার', 'টির', 'টাকে', 'টা', 'টি', 'র', 'ের', 'কে', 'তে', 'য়', 'ে'];
+
+    /** Bengali words people type in Latin letters in several ways. */
+    public const BANGLISH_TARGETS = [
+        'dekhao', 'dekhan', 'dekhaben', 'dekhacchi', 'chai', 'lagbe', 'valo', 'bhalo', 'sosta', 'sasta', 'ghori', 'kinbo', 'kinte', 'pathate',
+        'koto', 'kothay', 'kivabe', 'taka', 'takar', 'moddhe', 'ferot', 'batil', 'jante', 'dokan', 'kichu', 'upohar', 'dhonnobad', 'ache',
+        'dibo', 'nibo', 'parben', 'korbo', 'amar', 'apnar', 'ekhono', 'kobe', 'beshi', 'khub',
+    ];
+
+    /** @var array<string, string>|null skeleton => target */
+    private static ?array $index = null;
+
+    /** @var array<string, string>|null */
+    private static ?array $latinIndex = null;
+
+    /** The shop word this spelling was meant to be, or null when it needs no change. */
+    public static function canonical(string $word): ?string
+    {
+        if (preg_match('/^\p{Bengali}+$/u', $word) !== 1 || mb_strlen($word) < 3 || in_array($word, self::NEVER, true)) {
+            return null;
+        }
+
+        foreach (['', ...self::ENDINGS] as $ending) {
+            if ($ending !== '' && ! str_ends_with($word, $ending)) {
+                continue;
+            }
+
+            $stem = $ending === '' ? $word : mb_substr($word, 0, mb_strlen($word) - mb_strlen($ending));
+
+            if (mb_strlen($stem) < 3) {
+                continue;
+            }
+
+            $target = self::match($stem);
+
+            if ($target !== null) {
+                return $target === $stem ? null : $target.$ending;
+            }
+        }
+
+        return null;
+    }
+
+    /** The Banglish word a Latin-letter spelling stands for ("dakhao" is not listed, "dekhaw" is "dekhao"), or null. */
+    public static function banglish(string $word): ?string
+    {
+        if (preg_match('/^[a-z]{5,}$/', $word) !== 1) {
+            return null;
+        }
+
+        if (self::$latinIndex === null) {
+            $index = [];
+            $clash = [];
+
+            foreach (self::BANGLISH_TARGETS as $target) {
+                $key = self::latinSkeleton($target);
+                isset($index[$key]) && $index[$key] !== $target ? $clash[$key] = true : null;
+                $index[$key] = $target;
+            }
+
+            self::$latinIndex = array_diff_key($index, $clash);
+        }
+
+        $target = self::$latinIndex[self::latinSkeleton($word)] ?? null;
+
+        return $target !== null && $target !== $word && $target[0] === $word[0] ? $target : null;
+    }
+
+    /** Sounds that people spell differently ("bh"/"v", "ee"/"i", "w"/"o") are written one way. */
+    public static function latinSkeleton(string $word): string
+    {
+        $word = strtr($word, ['bh' => 'v', 'ph' => 'f', 'kh' => 'k', 'gh' => 'g', 'dh' => 'd', 'th' => 't', 'ch' => 'c', 'sh' => 's', 'jh' => 'j',
+            'ee' => 'i', 'oo' => 'u', 'ou' => 'o', 'ow' => 'o', 'aw' => 'o', 'w' => 'o', 'y' => 'i', 'z' => 'j']);
+
+        return preg_replace('/(.)\1+/', '$1', $word) ?? $word;
+    }
+
+    /** @return array<string, string> skeleton => target; words that would collide are left out. */
+    public static function index(): array
+    {
+        if (self::$index !== null) {
+            return self::$index;
+        }
+
+        $index = [];
+        $clash = [];
+
+        foreach (self::TARGETS as $target) {
+            $key = self::skeleton($target);
+
+            if (isset($index[$key]) && $index[$key] !== $target) {
+                $clash[$key] = true;
+            }
+
+            $index[$key] = $target;
+        }
+
+        return self::$index = array_diff_key($index, $clash);
+    }
+
+    /** Letters that sound alike become one letter, half-letters and doubles go. */
+    public static function skeleton(string $word): string
+    {
+        // ড় and ঢ় sound like র; a plain ড or ঢ sounds like দ.
+        $word = strtr($word, ["\u{09A1}\u{09BC}" => "\u{09B0}", "\u{09A2}\u{09BC}" => "\u{09B0}"]);
+        $word = strtr($word, [
+            "\u{09C0}" => "\u{09BF}", "\u{09C2}" => "\u{09C1}", "\u{09A3}" => "\u{09A8}", "\u{09B7}" => "\u{09B8}", "\u{09B6}" => "\u{09B8}",
+            "\u{09CE}" => "\u{09A4}", "\u{09AF}" => "\u{099C}", "\u{0993}" => "\u{0989}", "\u{09A1}" => "\u{09A6}", "\u{09A2}" => "\u{09A6}",
+        ]);
+        // The nukta and chandrabindu change a sound, not the word; the
+        // hasanta joins letters ("ন্ত" is "নত" to a typist).
+        $word = str_replace(["\u{09BC}", "\u{0981}", "\u{09CD}"], '', $word);
+
+        return preg_replace('/(\p{Bengali})\1+/u', '$1', $word) ?? $word;
+    }
+
+    private static function match(string $stem): ?string
+    {
+        $key = self::skeleton($stem);
+        $index = self::index();
+
+        if (isset($index[$key])) {
+            return $index[$key];
+        }
+
+        // One vowel written as another (দাখাও for দেখাও).
+        if (mb_strlen($key) < 5) {
+            return null;
+        }
+
+        $found = [];
+
+        foreach ($index as $candidate => $target) {
+            if (mb_strlen($candidate) === mb_strlen($key) && self::onlyOneVowelDiffers($key, $candidate)) {
+                $found[$target] = true;
+            }
+        }
+
+        return count($found) === 1 ? (string) array_key_first($found) : null;
+    }
+
+    private static function onlyOneVowelDiffers(string $a, string $b): bool
+    {
+        $a = mb_str_split($a);
+        $b = mb_str_split($b);
+        $differences = 0;
+
+        foreach ($a as $i => $letter) {
+            if ($letter === $b[$i]) {
+                continue;
+            }
+
+            if (preg_match('/^[\x{09BE}-\x{09CC}\x{0985}-\x{0994}]$/u', $letter.'') !== 1 || preg_match('/^[\x{09BE}-\x{09CC}\x{0985}-\x{0994}]$/u', $b[$i]) !== 1) {
+                return false;
+            }
+
+            $differences++;
+        }
+
+        return $differences === 1;
+    }
+
+    /** Bengali consonants as the Latin consonant that carries the same sound; vowel signs are left out. */
+    private const SOUNDS = [
+        'ক' => 'k', 'খ' => 'k', 'গ' => 'g', 'ঘ' => 'g', 'ঙ' => 'n', 'চ' => 'c', 'ছ' => 'c', 'জ' => 'j', 'ঝ' => 'j', 'ঞ' => 'n',
+        'ট' => 't', 'ঠ' => 't', 'ড' => 'd', 'ঢ' => 'd', 'ণ' => 'n', 'ত' => 't', 'থ' => 't', 'দ' => 'd', 'ধ' => 'd', 'ন' => 'n',
+        'প' => 'p', 'ফ' => 'f', 'ব' => 'b', 'ভ' => 'v', 'ম' => 'm', 'য' => 'j', 'র' => 'r', 'ল' => 'l', 'শ' => 's', 'ষ' => 's',
+        'স' => 's', 'হ' => 'h', 'ং' => 'n', 'ৎ' => 't',
+    ];
+
+    /**
+     * The consonants of an English word written in Bengali letters
+     * ("পাওয়ার" → "pwr"), or null when it has too few to compare.
+     */
+    public static function soundOfBengali(string $word): ?string
+    {
+        $word = str_replace(['ওয়', 'য়'], ['w', 'y'], $word);
+        $sound = '';
+        $characters = preg_split('//u', $word, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        foreach ($characters as $index => $character) {
+            // The "ya" after a joined consonant ("ব্যাংক") only softens the vowel.
+            if ($character === 'য' && ($characters[$index - 1] ?? '') === '্') {
+                continue;
+            }
+
+            $sound .= self::SOUNDS[$character] ?? ($character === 'w' ? 'w' : '');
+        }
+
+        return self::collapse($sound);
+    }
+
+    /** The consonants of an English word, spelt the way a Bengali speaker would hear it. */
+    public static function soundOfEnglish(string $word): string
+    {
+        // A silent "gh" (night, light, bought) is not a sound.
+        $word = preg_replace('/(?<=[aeiou])ght/', 't', mb_strtolower($word)) ?? $word;
+        $word = strtr($word, ['tch' => 'c', 'ch' => 'c', 'sh' => 's', 'ph' => 'f', 'th' => 't', 'kh' => 'k', 'gh' => 'g', 'ck' => 'k', 'q' => 'k', 'x' => 'ks', 'z' => 'j', 'ng' => 'n']);
+        $word = preg_replace(['/c(?=[eiy])/', '/g(?=[eiy])/'], ['s', 'j'], $word) ?? $word;
+        $word = strtr($word, ['c' => 'k']);
+        $word = preg_replace('/[aeiouyh\W\d]/', '', $word) ?? $word;
+
+        return self::collapse($word);
+    }
+
+    private static function collapse(string $sound): string
+    {
+        return preg_replace('/(.)\1+/', '$1', $sound) ?? $sound;
+    }
+
+    /**
+     * The one catalogue word that sounds like a Bengali spelling of it
+     * ("ব্যাংক" → "bank"). Null when none or several do: a guess would
+     * name a product the customer did not ask for.
+     *
+     * @param  array<string, list<string>>  $index  sound => English words
+     */
+    public static function englishWord(string $word, array $index): ?string
+    {
+        $sound = self::soundOfBengali($word);
+
+        // A word that begins with a vowel ("উপরে", "above") is not an English word that begins with a consonant ("pro").
+        $first = mb_substr($word, 0, 1);
+
+        if ($sound === null || mb_strlen($sound) < 2 || mb_strlen($word) < 3 || (! isset(self::SOUNDS[$first]) && $first !== 'ও')) {
+            return null;
+        }
+
+        $words = $index[strlen($sound) > 3 ? rtrim($sound, 's') : $sound] ?? [];
+
+        // Several words share the consonants ("fan", "phone"): the first vowel sound of the spelling decides, or nothing does.
+        if (count($words) > 1 && ($vowel = self::onlyVowelOfBengali($word)) !== null) {
+            $single = fn (string $english): ?string => preg_match_all('/[aeiou]+/', preg_replace('/e$/', '', $english) ?? $english, $m) === 1 ? substr($m[0][0], 0, 1) : null;
+
+            // Only when every candidate has a single vowel sound too ("fan", "phone"), never "night" against "natu".
+            if (array_filter($words, fn (string $english): bool => $single($english) === null) === []) {
+                $words = array_values(array_filter($words, fn (string $english): bool => $single($english) === $vowel));
+            }
+        }
+
+        return count($words) === 1 ? $words[0] : null;
+    }
+
+    /** The one vowel a short Bengali spelling shows ("ফ্যান" a, "ফোন" o); null when it shows none or several. */
+    private static function onlyVowelOfBengali(string $word): ?string
+    {
+        $signs = ['া' => 'a', 'ি' => 'i', 'ী' => 'i', 'ু' => 'u', 'ূ' => 'u', 'ে' => 'e', 'ৈ' => 'e', 'ো' => 'o', 'ৌ' => 'o'];
+        $found = [];
+
+        foreach (mb_str_split($word) as $character) {
+            if (isset($signs[$character])) {
+                $found[] = $signs[$character];
+            } elseif (preg_match('/[অআইঈউঊএঐওঔ]/u', $character) === 1) {
+                return null;
+            }
+        }
+
+        return count($found) === 1 ? $found[0] : null;
+    }
+
+    /**
+     * @param  list<string>  $words  English words of the catalogue
+     * @return array<string, list<string>> sound => words (singular and plural forms count once)
+     */
+    public static function soundIndex(array $words): array
+    {
+        $index = [];
+
+        foreach ($words as $word) {
+            $word = (string) $word;
+
+            if (strlen($word) < 3 || preg_match('/^[a-z]+$/', $word) !== 1) {
+                continue;
+            }
+
+            $sound = self::soundOfEnglish($word);
+            $sound = strlen($sound) > 3 ? rtrim($sound, 's') : $sound;
+
+            if (strlen($sound) >= 2 && ! in_array($word, $index[$sound] ?? [], true) && ! in_array(rtrim($word, 's'), $index[$sound] ?? [], true)) {
+                $index[$sound][] = $word;
+            }
+        }
+
+        return $index;
+    }
+}
