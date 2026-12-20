@@ -40,6 +40,10 @@ class InternalAiCatalog
         'দাও', 'যোগ', 'বাদ', 'কার্ট', 'কার্টে', 'পণ্য', 'প্রোডাক্ট', 'কিনতে', 'কিনব', 'বিস্তারিত', 'সম্পর্কে', 'রিভিউ', 'স্টক', 'সাজেস্ট',
         'পরামর্শ', 'তুলনা', 'আর', 'ও', 'এবং', 'থেকে', 'মতো', 'এর', 'যে', 'কোন', 'কোনটা', 'হবে',
         'পাওয়া', 'যাবে', 'যায়', 'পাব', 'পাবো', 'দেওয়া', 'দেয়া', 'নাকি', 'above', 'over', 'below', 'within', 'least', 'minimum', 'maximum', 'max', 'min', 'pawa', 'jabe', 'jay', 'pabo', 'nibo', 'nebo', 'dekhacchi', 'aro', 'arekta', 'kom', 'beshi',
+        // Filler of a follow-up: "ar wallet?" (and the wallet?), "no I meant the Pro", "আপনাদের কাছে ছাতা আছে?".
+        'ar', 'ebong', 'meant', 'mean', 'kache', 'কাছে',
+        // Chat slang and Banglish glue: "wat is d price", "u hv umbrella", "2000 theke 3000 takar moddhe", "what about earbuds instead".
+        'instead', 'wat', 'wats', 'whats', 'hv', 'hav', 'ur', 'dis', 'dat', 'takar', 'takay', 'theke', 'porjonto', 'পর্যন্ত',
     ];
 
     /** The words that name an option, not a product: "red t-shirt in size L" looks for the t-shirt. */
@@ -56,7 +60,8 @@ class InternalAiCatalog
             $words,
             fn (string $word): bool => ! in_array($word, self::STOPWORDS, true)
                 && mb_strlen($word) >= 2
-                && preg_match('/^\d+$/', $word) !== 1,
+                && preg_match('/^\d+$/', $word) !== 1
+                && preg_match('/^[\d\x{09E6}-\x{09EF}]+(?:-[\d\x{09E6}-\x{09EF}]+)+$/u', $word) !== 1,
         )));
     }
 
@@ -84,9 +89,25 @@ class InternalAiCatalog
                     $query->orWhere('name', 'like', $like)->orWhere('meta_keywords', 'like', $like);
                 }
             })
-            ->with('variants')
-            ->limit(60)
-            ->get();
+            ->with('variants');
+
+        // Rank before cutting: on a big catalogue the best match must not fall outside the first 60 rows.
+        $score = [];
+        $bindings = [];
+
+        foreach ($forms as $alternatives) {
+            $parts = [];
+
+            foreach ($alternatives as $form) {
+                $like = '%'.str_replace(['%', '_'], ['\\%', '\\_'], $form).'%';
+                $parts[] = '(name LIKE ? OR meta_keywords LIKE ?)';
+                array_push($bindings, $like, $like);
+            }
+
+            $score[] = 'CASE WHEN '.implode(' OR ', $parts).' THEN 1 ELSE 0 END';
+        }
+
+        $products = $products->orderByRaw('('.implode(' + ', $score).') DESC', $bindings)->orderByRaw('LENGTH(name)')->orderBy('id')->limit(60)->get();
 
         return $products
             ->map(function (Product $product) use ($forms, $message): array {

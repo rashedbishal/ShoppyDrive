@@ -181,6 +181,9 @@ const STORAGE_KEY = 'shoppydrive-ai-assistant-v2';
 // bound over a long conversation.
 const MAX_HISTORY_MESSAGES = 20;
 
+/** The server's own limit on one message (AiAssistantController). */
+const MAX_MESSAGE_CHARS = 1000;
+
 // `owner` is the account the conversation belongs to ('guest' when signed
 // out), so logging out or switching accounts never shows the previous
 // person's chat.
@@ -247,6 +250,7 @@ const TEXTS = {
         failed: "Sorry, I couldn't reach the assistant just now. Please try again in a moment.",
         limited:
             "Sorry, I couldn't reach the assistant just now. Please try again in a moment.",
+        tooLong: `Your message is too long. Please keep it under ${MAX_MESSAGE_CHARS} characters.`,
     },
     internal: {
         welcome: INTERNAL_WELCOME,
@@ -254,6 +258,7 @@ const TEXTS = {
         failed: 'Sorry, something went wrong. Please try again in a moment.\nদুঃখিত, সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।',
         limited:
             'You have sent too many messages. Please try again later.\nঅনেক বেশি মেসেজ পাঠানো হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।',
+        tooLong: `Your message is too long. Please shorten it to under ${MAX_MESSAGE_CHARS} characters and send it again.\nআপনার মেসেজটি অনেক লম্বা। অনুগ্রহ করে ${MAX_MESSAGE_CHARS} অক্ষরের মধ্যে ছোট করে আবার পাঠান।`,
     },
 };
 
@@ -311,6 +316,18 @@ function Conversation({
             return;
         }
 
+        // The input accepts a little more than the server does, so a long
+        // paste is answered here instead of being cut off without a word.
+        if (text.length > MAX_MESSAGE_CHARS) {
+            setMessages((current) => [
+                ...current,
+                { role: 'user', text: `${text.slice(0, 120)}…` },
+                { role: 'assistant', text: texts.tooLong },
+            ]);
+
+            return;
+        }
+
         inFlight.current = true;
         const startedAt = performance.now();
 
@@ -349,6 +366,10 @@ function Conversation({
 
             if (response.status === 429) {
                 failure = texts.limited;
+            }
+
+            if (response.status === 422) {
+                failure = texts.tooLong;
             }
 
             if (!response.ok) {
@@ -501,7 +522,7 @@ function Conversation({
                     >
                         <input
                             ref={inputRef}
-                            maxLength={1000}
+                            maxLength={MAX_MESSAGE_CHARS * 4}
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
                             placeholder={texts.placeholder}

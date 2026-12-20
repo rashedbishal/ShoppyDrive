@@ -220,7 +220,10 @@ class InternalAiService
         // Read-only questions that were asked "which one?" carry on.
         $intent = $this->detector->detect($text);
 
-        if (is_array($awaiting) && isset($awaiting['text']) && ($intent === null || ($awaiting['intent'] === 'order_status' && $intent === 'order_status'))) {
+        // A wait for order details goes on only with a reply that carries some (digits or an email); "I want to buy X" is a new request.
+        $givesDetails = ($awaiting['intent'] ?? null) !== 'order_status' || preg_match('/\d|@/u', $text) === 1;
+
+        if (is_array($awaiting) && isset($awaiting['text']) && $givesDetails && ($intent === null || ($awaiting['intent'] === 'order_status' && $intent === 'order_status'))) {
             $this->chosenProductId = $this->pickChoice($awaiting['choices'] ?? [], $text);
 
             return $prefix.$this->handle($awaiting['intent'], trim($awaiting['text'].' '.$text));
@@ -320,13 +323,13 @@ class InternalAiService
             'claim_bonus' => $this->claimBonus($text),
             'return_policy' => $this->policy(preg_match('/refund|রিফান্ড|টাকা ফেরত/u', $text) === 1 ? 'refund' : 'returns', $text),
             'privacy', 'terms', 'faq' => $this->policy($intent, $text),
-            'return_request' => preg_match('/how many days|how long|how much time|kotodin|koto din|কত ?দিন|কয় ?দিন|koydin|within how/u', $text) === 1 && $this->detector->isQuestion($text) ? $this->policy('returns', $text) : $this->requestReturn($text),
+            'return_request' => preg_match('/who pays|who bears|return (?:shipping|delivery|cost|charge|fee)|(?:shipping|delivery|cost|charge|fee) (?:for|of) (?:the )?return|is (?:the )?return free/u', $text) === 1 ? $this->policy('returns', $text) : (preg_match('/how many days|how long|how much time|kotodin|koto din|কত ?দিন|কয় ?দিন|koydin|within how/u', $text) === 1 && $this->detector->isQuestion($text) ? $this->policy('returns', $text) : $this->requestReturn($text)),
             'cancel_order' => $this->requestCancel($text),
             'coupon' => $this->coupon($text),
             'wishlist' => $this->wishlist($text),
             'cart' => $this->cartRequest($text),
             'list_orders' => $this->listOrders(),
-            'checkout' => $this->say('checkout', ['cart' => route('cart.index'), 'checkout' => route('checkout.index')]),
+            'checkout' => $this->checkoutAnswer($text),
             'order_status' => $this->orderStatus($text),
             'account' => $this->accountInfo(),
             'addresses' => $this->addresses(),
@@ -363,6 +366,11 @@ class InternalAiService
             return $several;
         }
 
+        // "what products do you have" is about the shop, not about the product just viewed.
+        if (! $this->namesProduct($text) && ($browse = $this->browse($text)) !== null) {
+            return $browse;
+        }
+
         $found = $this->resolve($text);
 
         if ($found['product'] !== null) {
@@ -380,7 +388,7 @@ class InternalAiService
         return $this->categoryProducts($text) ?? $this->brandProducts($text)
             ?? ($this->catalog->terms($text) === []
                 ? $this->say('which_product')
-                : $this->say('unavailable_product', ['words' => implode(' ', array_diff($this->catalog->terms($text), self::CONVERSATIONAL))]));
+                : $this->say('unavailable_product', ['words' => implode(' ', $this->typedUnmatchedWords(array_diff($this->catalog->terms($text), self::CONVERSATIONAL)))]));
     }
 
     /**
@@ -741,6 +749,16 @@ class InternalAiService
             : $this->say('related_none');
     }
 
+    /** How to order; or, when the customer asks about ordering without an account, what the shop's guest checkout setting says. */
+    private function checkoutAnswer(string $text): string
+    {
+        if (preg_match('/\bguest\b|\b(?:without|no)\s+(?:a\s+|an\s+)?(?:log\s?in|sign\s?in|sign\s?up|account|registration)\b|\b(?:need|require)\w*\s+(?:an?\s+)?(?:account|log\s?in|registration)\b|(?:লগইন|লগ ইন|অ্যাকাউন্ট|একাউন্ট) ছাড়া/u', $text) === 1) {
+            return $this->say((bool) (Setting::find('guest_checkout_enabled')?->value ?? false) ? 'guest_checkout_on' : 'guest_checkout_off', ['cart' => route('cart.index'), 'checkout' => route('checkout.index'), 'login' => route('login')]);
+        }
+
+        return $this->say('checkout', ['cart' => route('cart.index'), 'checkout' => route('checkout.index')]);
+    }
+
     private function compare(string $text): string
     {
         $parts = preg_split('/\b(?:vs\.?|versus|and|with|ar|ebong)\b|,| ও | আর | এবং /u', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [];
@@ -935,30 +953,41 @@ class InternalAiService
             return $free;
         }
 
-        $district = null;
+        $districts = [];
 
         foreach (BangladeshDistricts::ALL as $name) {
             if ($this->mentions($text, $name)) {
-                $district = $name;
+                $districts[$name] = true;
             }
         }
 
         foreach (InternalAiLexicon::DISTRICT_ALIASES as $alias => $name) {
             if (str_contains($text, $this->language->normalize($alias))) {
-                $district = $name;
+                $districts[$name] = true;
             }
         }
 
+        // "outside Dhaka", "ঢাকার বাইরে", "dhakar baire" name the other rate, not the city. Banglish
+        // attaches endings to the city's name ("dhakar", "dhakay"), which the district match above misses.
+        $dhaka = '(?:dhaka|ঢাকা)(?:r|y|te|e|র|য়|তে|ে)?';
+        $outsideDhaka = preg_match('/\b(?:outside|out of|beyond|other than|except|not in|not inside)\s+(?:of\s+)?(?:the\s+)?'.$dhaka.'(?![a-z])|'.$dhaka.'\s*(?:city\s*)?(?:-?\s*)?(?:er\s+|এর\s+)?(?:baire|বাইরে|bahire)/u', $text) === 1;
+        $insideDhaka = ! $outsideDhaka && preg_match('/\b(?:inside|within|in side)\s+(?:of\s+)?(?:the\s+)?'.$dhaka.'(?![a-z])|'.$dhaka.'\s*(?:city\s*)?(?:er\s+|এর\s+)?(?:vitore|bhitore|bhetore|ভিতরে|ভেতরে)/u', $text) === 1;
+        $others = array_values(array_diff(array_keys($districts), ['Dhaka']));
+        $district = $others !== [] ? end($others) : (isset($districts['Dhaka']) ? 'Dhaka' : null);
+
         $inside = $this->tools->estimateShippingCost('Dhaka', true);
         $outside = $this->tools->estimateShippingCost('Dhaka', false);
-        $cityUnknown = $district === 'Dhaka' && preg_match('/inside|ভিতরে|ভেতরে|vitore|outside|বাইরে|baire/u', $text) !== 1;
 
-        if ($district === null || $cityUnknown) {
-            $reply = $this->say('ship_both', ['inside' => $this->responses->money($inside['shipping_cost']), 'outside' => $this->responses->money($outside['shipping_cost'])]);
+        // The rate comes only from the shop's configured rates; a place that cannot be placed inside or
+        // outside the city gets both rates, never a guess.
+        if ($district !== null && $district !== 'Dhaka') {
+            $reply = $this->say('ship_one', ['district' => $district, 'cost' => $this->responses->money($outside['shipping_cost'])]);
+        } elseif ($outsideDhaka) {
+            $reply = $this->say('ship_outside_dhaka', ['cost' => $this->responses->money($outside['shipping_cost'])]);
+        } elseif ($insideDhaka) {
+            $reply = $this->say('ship_inside_dhaka', ['cost' => $this->responses->money($inside['shipping_cost'])]);
         } else {
-            $isInside = $district === 'Dhaka' && preg_match('/outside|বাইরে|baire/u', $text) !== 1;
-            $cost = $isInside ? $inside['shipping_cost'] : $outside['shipping_cost'];
-            $reply = $this->say('ship_one', ['district' => $district, 'cost' => $this->responses->money($cost)]);
+            $reply = $this->say('ship_both', ['inside' => $this->responses->money($inside['shipping_cost']), 'outside' => $this->responses->money($outside['shipping_cost'])]);
         }
 
         $asksFree = InternalAiText::has($text, ['free', 'ফ্রি', 'sri']) || preg_match('/\bfree\b|ফ্রি/u', $text) === 1;

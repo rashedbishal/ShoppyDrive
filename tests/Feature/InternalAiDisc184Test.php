@@ -33,7 +33,7 @@ function d184Product(string $name, string $category, array $attributes = []): Pr
     $cat = Category::query()->where('name', $category)->first() ?? Category::factory()->create(['name' => $category]);
 
     return Product::factory()->create($attributes + [
-        'name' => $name, 'category_id' => $cat->id, 'price' => 500, 'compare_price' => null, 'stock_quantity' => 10,
+        'name' => $name, 'category_id' => $cat->id, 'sub_category_id' => null, 'price' => 500, 'compare_price' => null, 'stock_quantity' => 10,
         'free_delivery' => false, 'free_delivery_min_qty' => null, 'is_featured' => false, 'published_at' => now()->subDay()->startOfMinute(),
         'short_description' => null, 'description' => null, 'specifications' => null, 'meta_keywords' => null,
     ]);

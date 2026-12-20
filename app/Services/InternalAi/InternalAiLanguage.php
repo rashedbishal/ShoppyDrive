@@ -37,6 +37,7 @@ class InternalAiLanguage
     /** Bengali and Banglish shop words, so they can match English product names. */
     private const PRODUCT_WORDS = [
         'ঘড়ি' => 'watch', 'ghori' => 'watch', 'ghorir' => 'watch',
+        'ছাতা' => 'umbrella', 'chata' => 'umbrella', 'chhata' => 'umbrella', 'ইয়ারবাড' => 'earbuds', 'ইয়ারবাডস' => 'earbuds', 'ওয়ালেট' => 'wallet', 'মানিব্যাগ' => 'wallet', 'ব্যাকপ্যাক' => 'backpack', 'বোতল' => 'bottle',
         'খেলনা' => 'toy', 'khelna' => 'toy',
         'লাইট' => 'light', 'বাতি' => 'lamp', 'bati' => 'lamp', 'ল্যাম্প' => 'lamp',
         'উপহার' => 'gift', 'গিফট' => 'gift', 'upohar' => 'gift',
@@ -103,7 +104,26 @@ class InternalAiLanguage
 
         $short = count(preg_split('/[^\p{L}\p{M}]+/u', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: []) <= 3;
 
-        return $detected === self::EN && $short && $previous !== self::EN ? $previous : $detected;
+        // A short English message normally follows the language so far ("ok", "TEST Q"), unless it is plainly an English request.
+        return $detected === self::EN && $short && $previous !== self::EN && ! $this->isEnglishRequest($normalized) ? $previous : $detected;
+    }
+
+    /**
+     * Everyday English request and function words. Two of them make a short message plainly English
+     * ("delivery to Sylhet", "price of wallet", "is it in stock"); a product name, "ok" or "yes" has none.
+     * Words Banglish also uses ("ache", "ami") are not here, so Banglish never reads as English.
+     */
+    private const ENGLISH_CUES = [
+        'my', 'the', 'is', 'are', 'was', 'what', 'where', 'when', 'which', 'who', 'how', 'why', 'do', 'does', 'did', 'you', 'your', 'have', 'has', 'show', 'track', 'all', 'price', 'prices', 'order', 'orders', 'delivery', 'shipping', 'return', 'returns', 'refund', 'cancel', 'payment', 'help', 'can', 'could', 'will', 'would', 'should', 'me', 'we', 'want', 'need', 'tell', 'about', 'compare', 'under', 'over', 'cheap', 'status', 'new', 'arrivals', 'arrival', 'best', 'seller', 'sellers', 'offer', 'offers', 'discount', 'coupon', 'categories', 'category', 'brands', 'any', 'products', 'gift', 'stock',
+        'to', 'for', 'of', 'in', 'on', 'with', 'from', 'and', 'or', 'at', 'an', 'it', 'its', 'this', 'that', 'these', 'those', 'there', 'i', 'am', 'be', 'not', 'no', 'cost', 'charge', 'charges', 'policy', 'warranty', 'available', 'availability', 'buy', 'get', 'find', 'looking', 'size', 'colour', 'color', 'please', 'much', 'many', 'long', 'free', 'pay', 'cash', 'card', 'details', 'info', 'information', 'time', 'days', 'day',
+    ];
+
+    /** Two or more everyday English request words: "track all orders", "show me". */
+    private function isEnglishRequest(string $normalized): bool
+    {
+        $words = preg_split('/[^\p{L}\p{M}]+/u', mb_strtolower($normalized), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return count(array_intersect($words, self::ENGLISH_CUES)) >= 2;
     }
 
     /** @return list<string> The token plus its English equivalents. */

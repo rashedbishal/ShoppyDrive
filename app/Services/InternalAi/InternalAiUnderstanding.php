@@ -99,6 +99,17 @@ class InternalAiUnderstanding
                     }
                 }
 
+                // A Bengali word with a case ending ("ছাতার" for "ছাতা") is the word the vocabulary knows.
+                if (! isset($synonyms[$word]) && preg_match('/\p{Bengali}/u', $word) === 1) {
+                    foreach (InternalAiText::forms($word) as $form) {
+                        if ($form !== $word && isset($synonyms[$form])) {
+                            $word = $form;
+
+                            break;
+                        }
+                    }
+                }
+
                 // A Bengali word spelt another way ("দাম্ম", "কিন্তে").
                 if (! isset($synonyms[$word]) && ($bengali = InternalAiBengali::canonical($word)) !== null) {
                     $corrected[$word] = $bengali;

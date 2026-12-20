@@ -157,6 +157,8 @@ class InternalAiResponses
         'blog_none' => ['I found no blog article about that.', 'এ বিষয়ে কোনো ব্লগ পাইনি।'],
 
         'ship_one' => ['Delivery to :district costs ৳:cost.', ':district-এ ডেলিভারি চার্জ ৳:cost।'],
+        'ship_outside_dhaka' => ['Delivery outside Dhaka City costs ৳:cost.', 'ঢাকা সিটির বাইরে ডেলিভারি চার্জ ৳:cost।'],
+        'ship_inside_dhaka' => ['Delivery inside Dhaka City costs ৳:cost.', 'ঢাকা সিটির ভিতরে ডেলিভারি চার্জ ৳:cost।'],
         'ship_both' => ["Delivery charge:\n- Inside Dhaka City: ৳:inside\n- Elsewhere: ৳:outside", "ডেলিভারি চার্জ:\n- ঢাকা সিটির ভিতরে: ৳:inside\n- অন্য জায়গায়: ৳:outside"],
         'ship_free' => ['Orders of ৳:amount or more are delivered free. Checkout shows the exact charge for your cart.', '৳:amount বা তার বেশি অর্ডারে ডেলিভারি ফ্রি। আপনার কার্টের সঠিক চার্জ চেকআউটে দেখা যাবে।'],
         'ship_free_none' => ['I do not have a free-delivery offer on record. Checkout shows the exact charge for your cart.', 'ফ্রি ডেলিভারির কোনো অফার আমার কাছে নেই। আপনার কার্টের সঠিক চার্জ চেকআউটে দেখা যাবে।'],
@@ -169,6 +171,8 @@ class InternalAiResponses
         'policy_english' => ['Our policy is written in English. Please read it here: [:title](:url).', 'আমাদের এই নীতিমালা ইংরেজিতে লেখা। এখানে পড়ুন: [:title](:url)।'],
         'policy_missing' => ['That policy has not been published yet. Please contact us.', 'এই নীতিমালা এখনো প্রকাশ করা হয়নি। আমাদের সাথে যোগাযোগ করুন।'],
         'return_window' => ['Returns can be requested within :days days after delivery.', 'ডেলিভারির :days দিনের মধ্যে রিটার্নের অনুরোধ করা যায়।'],
+        'guest_checkout_on' => ["Yes, you can order without an account: add products to your [cart](:cart), go to [checkout](:checkout) and enter your details. I can't place the order for you.", 'হ্যাঁ, অ্যাকাউন্ট ছাড়াই অর্ডার করা যায়: পণ্য [কার্টে](:cart) যোগ করে [চেকআউটে](:checkout) গিয়ে আপনার তথ্য দিন। আমি আপনার হয়ে অর্ডার দিতে পারি না।'],
+        'guest_checkout_off' => ['You need to be signed in to order. [Log in](:login) or create an account, then add products to your [cart](:cart) and go to [checkout](:checkout).', 'অর্ডার করতে সাইন ইন করতে হবে। [লগ ইন](:login) করুন বা অ্যাকাউন্ট খুলুন, তারপর পণ্য [কার্টে](:cart) যোগ করে [চেকআউটে](:checkout) যান।'],
         'checkout' => ["To order: add products to your [cart](:cart), then go to [checkout](:checkout), enter your address and choose how to pay. I can't place the order for you.", 'অর্ডার করতে: পণ্য [কার্টে](:cart) যোগ করুন, তারপর [চেকআউটে](:checkout) গিয়ে ঠিকানা দিন ও পেমেন্ট পদ্ধতি বেছে নিন। আমি আপনার হয়ে অর্ডার দিতে পারি না।'],
         'human' => ["I'm an automated assistant and can't transfer this chat to a person. Our team can help you here:", 'আমি স্বয়ংক্রিয় সহকারী, এই চ্যাট কোনো মানুষের কাছে ট্রান্সফার করতে পারি না। আমাদের টিম এখানে সাহায্য করবে:'],
         'store_info' => ["I don't have that information. Our team can tell you here:", 'এই তথ্যটি আমার কাছে নেই। আমাদের টিম এখানে জানাবে:'],

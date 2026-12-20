@@ -152,12 +152,13 @@ trait HandlesInternalAiOrdering
             return $this->enabled('place_order') ? $this->startOrder($text) : null;
         }
 
+        // A change that is switched off says so, instead of falling through to showing the account.
         if ($isPhone) {
-            return $this->enabled('phone_update') ? $this->startPhone($text) : null;
+            return $this->enabled('phone_update') ? $this->startPhone($text) : $this->say('action_off', ['url' => route('account.profile')]);
         }
 
         if (! $this->enabled('address')) {
-            return null;
+            return $this->say('action_off', ['url' => route('account.addresses')]);
         }
 
         return $this->startAddress($text);

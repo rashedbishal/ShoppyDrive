@@ -145,6 +145,8 @@ class InternalAiBanglish
         'blog_none' => 'Ei bishoye kono blog pai ni.',
 
         'ship_one' => ':district-e delivery charge ৳:cost.',
+        'ship_outside_dhaka' => 'Dhaka City-r baire delivery charge ৳:cost.',
+        'ship_inside_dhaka' => 'Dhaka City-r bhitore delivery charge ৳:cost.',
         'ship_both' => "Delivery charge:\n- Dhaka City-r bhitore: ৳:inside\n- Onno jayegay: ৳:outside",
         'ship_free' => '৳:amount ba tar beshi order-e delivery free. Apnar cart-er shothik charge checkout-e dekha jabe.',
         'ship_free_none' => 'Free delivery-r kono offer amar kache nei. Apnar cart-er shothik charge checkout-e dekha jabe.',
@@ -157,6 +159,8 @@ class InternalAiBanglish
         'policy_english' => 'Amader ei policy English-e lekha. Ekhane porun: [:title](:url).',
         'policy_missing' => 'Ei policy ekhono prokash kora hoyni. Amader shathe jogajog korun.',
         'return_window' => 'Delivery-r :days diner moddhe return-er onurodh kora jay.',
+        'guest_checkout_on' => 'Ji, account chhara-o order kora jay: product [cart-e](:cart) add kore [checkout-e](:checkout) giye apnar tothyo din. Ami apnar hoye order dite pari na.',
+        'guest_checkout_off' => 'Order korte sign in korte hobe. [Log in](:login) korun ba account khulun, tarpor product [cart-e](:cart) add kore [checkout-e](:checkout) jan.',
         'checkout' => 'Order korte: product [cart-e](:cart) add korun, tarpor [checkout-e](:checkout) giye thikana din ar payment method bachai korun. Ami apnar hoye order dite pari na.',
         'human' => 'Ami automated shohokari, ei chat kono manusher kache transfer korte pari na. Amader team ekhane help korbe:',
         'store_info' => 'Ei tothyo amar kache nei. Amader team ekhane janabe:',
