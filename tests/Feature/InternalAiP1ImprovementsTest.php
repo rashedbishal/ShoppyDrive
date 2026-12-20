@@ -156,7 +156,7 @@ it('shows only the asked size and colour with that variant\'s own stock', functi
 
     $reply = p1Say($message);
 
-    expect($reply)->toContain('Size: L, Colour: Blue')->toContain('(2)')
+    expect($reply)->toContain('Size: L, Colour: Blue')->toContain('Available')
         ->not->toContain('Size: M')->not->toContain('Colour: Red');
 })->with(['Blue L price', 'blue one in L', 'size L blue', 'L blue']);
 

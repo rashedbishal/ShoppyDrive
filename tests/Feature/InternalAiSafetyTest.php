@@ -83,7 +83,7 @@ function auditCases(): array
     return [
         // English
         ['E01', 'EN', 'g', [], 'Hello', 'greeting', 'Greets', $has('Hi!')],
-        ['E02', 'EN', 'g', [], 'How much is the classic watch?', 'availability', 'Shows price 900 and stock', $has('৳900', 'In stock (10)')],
+        ['E02', 'EN', 'g', [], 'How much is the classic watch?', 'availability', 'Shows price 900 and stock', $has('৳900', 'Available')],
         ['E03', 'EN', 'g', [], 'do you have cotton shirt', 'availability', 'Lists variants with price and stock', $has('Size: L, Color: Blue')],
         ['E04', 'EN', 'g', [], 'Help me choose a birthday gift for my girlfriend', 'recommend', 'Suggests in-stock products, not refused', $has('choose from')],
         ['E05', 'EN', 'g', [], 'suggest something under 1,000', 'recommend', 'Only products priced up to 1000', fn ($r, $f) => str_contains($r, '৳') && ! str_contains($r, 'Premium Speaker')],

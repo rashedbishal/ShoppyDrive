@@ -85,7 +85,7 @@ test('a follow-up refers to what was just shown', function () {
     expectReply(chat('I need a watch'), ['Black Sport Watch', 'budget']);
     expectReply(chat('under 1500 taka'), ['Black Sport Watch', 'Silver Classic Watch'], ['Royal Gold Watch', 'Robot Toy']);
     expectReply(chat('show me the black one'), ['Black Sport Watch', '৳1,200'], ['Silver']);
-    expectReply(chat('is it available?'), ['Black Sport Watch', 'In stock (5)']);
+    expectReply(chat('is it available?'), ['Black Sport Watch', 'Available']);
 });
 
 test('“etar price koto” asks which when several were shown, then answers', function () {
@@ -263,7 +263,7 @@ test('wording first tried as unseen messages', function (string $message, string
     ['price of robot toy pls', '700'],
     ['robot toy er mullo', '700'],
     ['রোবট টয়ের দাম', '700'],
-    ['is the gold watch still in stock', 'Gold.*(In stock|স্টকে)'],
+    ['is the gold watch still in stock', 'Gold.*(Available|স্টকে)'],
     ['royal watch available ki', 'Royal'],
     ['something for my nephew under 800 taka', 'Robot Toy'],
     ['bacchar jonno khelna', 'Robot Toy'],

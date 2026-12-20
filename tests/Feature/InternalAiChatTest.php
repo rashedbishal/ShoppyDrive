@@ -151,7 +151,7 @@ test('it never adds more than is in stock or anything sold out', function () {
     internalProduct(['name' => 'Night Lamp', 'stock_quantity' => 0]);
     actingAs(User::factory()->create());
 
-    expect(ask('add 3 classic watch to cart'))->toContain('Only 1 of Classic Watch')
+    expect(ask('add 3 classic watch to cart'))->toContain("isn't enough stock of Classic Watch")->not->toContain('Only 1')
         ->and(ask('add night lamp to cart'))->toContain('out of stock')
         ->and(CartItem::count())->toBe(0);
 });

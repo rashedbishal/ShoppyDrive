@@ -130,7 +130,7 @@ test('price and stock are always read live', function () {
 
     // Written by a query, as an order does: no model event, still read live.
     Product::whereKey($fan->id)->update(['stock_quantity' => 4]);
-    expect(dynSay('mini fan ache?'))->toContain('Stock-e ache (4)');
+    expect(dynSay('mini fan ache?'))->toContain('Stock-e ache');
 });
 
 test('an unpublished or deleted product is no longer offered', function () {

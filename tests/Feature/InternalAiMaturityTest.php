@@ -150,7 +150,7 @@ test('a gift conversation keeps its context step by step', function () {
 
     seeReply(talk('Show black ones.'), ['Cotton Shirt', 'Gift Box Mug']);
     seeReply(talk('What about the second one?'), ['Cotton Shirt', 'Black'], ['best']);
-    seeReply(talk('Is it available?'), ['Cotton Shirt', 'In stock (3)']);
+    seeReply(talk('Is it available?'), ['Cotton Shirt', 'Available']);
     seeReply(talk('Is there any discount?'), ['discount on Cotton Shirt']);
 });
 

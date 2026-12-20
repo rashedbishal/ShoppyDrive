@@ -10,7 +10,7 @@ declare(strict_types=1);
 return [
     ['en', 'price', 'whats the price on the casual sneakers', ['৳1,800']],
     ['en', 'stock', 'got any teddy bears in stock', ['Teddy Bear']],
-    ['en', 'stock', 'is phone charger available', ['Phone Charger', 'In stock (20)']],
+    ['en', 'stock', 'is phone charger available', ['Phone Charger', 'Available']],
     ['en', 'budget', 'i want something for under 600 taka', ['Phone Charger|Kids Digital Watch'], ['Royal Gold Watch']],
     ['en', 'brand', 'show me products from nova under 1000', ['Phone Charger'], ['Bluetooth Speaker']],
     ['en', 'recommend', 'need a backpack for my daughter', ['Leather Backpack']],

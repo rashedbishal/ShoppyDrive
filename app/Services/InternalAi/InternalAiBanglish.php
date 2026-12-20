@@ -97,7 +97,7 @@ class InternalAiBanglish
         'which' => 'Konti bolchen? Naam ba number likhun.',
         'which_product' => 'Kon product? Naam-ti likhun.',
         'which_option' => ':name ei option-gulote ache. Konti nebein?',
-        'in_stock' => 'Stock-e ache (:count)',
+        'in_stock' => 'Stock-e ache',
         'out_of_stock' => 'Stock-e nei',
         'flash' => 'flash sale',
         'compare_need' => 'Tulona korte duti product-er naam likhun, jemon "compare A and B".',

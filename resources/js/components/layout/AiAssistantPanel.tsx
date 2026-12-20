@@ -225,6 +225,21 @@ const INTERNAL_WELCOME: ChatMessage = {
     text: 'Hi! Ask me about products, prices, delivery or your order.\nআসসালামু আলাইকুম! পণ্য, দাম, ডেলিভারি বা আপনার অর্ডার সম্পর্কে জিজ্ঞেস করুন।',
 };
 
+// The reply is shown after a short, natural pause: the typing dots stay for at
+// least this long, counted from the moment the message was sent (so a reply
+// that was slow anyway is never delayed further). Short answers wait about
+// 600-900 ms, long ones up to 1.5 s. Nothing here slows the request itself.
+const MIN_TYPING_MS = 600;
+const MAX_TYPING_MS = 1500;
+const REQUEST_TIMEOUT_MS = 45000;
+
+function typingDelayFor(reply: string): number {
+    return Math.min(
+        MAX_TYPING_MS,
+        Math.max(MIN_TYPING_MS, MIN_TYPING_MS + reply.length * 2.5),
+    );
+}
+
 const TEXTS = {
     groq: {
         welcome: WELCOME,
@@ -272,17 +287,32 @@ function Conversation({
     const [sending, setSending] = useState(false);
     const listRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
+    // `sending` is state, so two quick submits could both read it as false
+    // before a re-render; the ref closes that gap.
+    const inFlight = useRef(false);
+    const mounted = useRef(true);
+
+    useEffect(() => {
+        mounted.current = true;
+
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
 
     useEffect(() => {
         listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-    }, [messages, open]);
+    }, [messages, open, sending]);
 
     const sendMessage = async () => {
         const text = input.trim();
 
-        if (text === '' || sending) {
+        if (text === '' || sending || inFlight.current) {
             return;
         }
+
+        inFlight.current = true;
+        const startedAt = performance.now();
 
         // Only real prior turns — not the local-only welcome message, which
         // the model was never a party to.
@@ -304,6 +334,7 @@ function Conversation({
             const response = await fetch(route('assistant.chat'), {
                 method: 'POST',
                 credentials: 'same-origin',
+                signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
                 headers: {
                     Accept: 'application/json',
                     'Content-Type': 'application/json',
@@ -333,6 +364,21 @@ function Conversation({
                 ...nextMessages,
                 { role: 'assistant', text: data.reply },
             ];
+
+            // Keep the typing dots up for the natural pause (see above).
+            const wait =
+                typingDelayFor(data.reply) - (performance.now() - startedAt);
+
+            if (wait > 0) {
+                await new Promise((resolve) => setTimeout(resolve, wait));
+            }
+
+            if (!mounted.current) {
+                saveStoredState({ owner, messages: withReply });
+
+                return;
+            }
+
             setMessages(withReply);
             saveStoredState({ owner, messages: withReply });
 
@@ -344,14 +390,17 @@ function Conversation({
                 useCartStore.getState().hydrateCart(data.cart);
             }
         } catch {
-            setMessages([
-                ...nextMessages,
-                {
-                    role: 'assistant',
-                    text: failure,
-                },
-            ]);
+            if (mounted.current) {
+                setMessages([
+                    ...nextMessages,
+                    {
+                        role: 'assistant',
+                        text: failure,
+                    },
+                ]);
+            }
         } finally {
+            inFlight.current = false;
             setSending(false);
             // Keep the caret in the chat field after sending; disabling the
             // input mid-request is what used to blur it.
@@ -417,10 +466,28 @@ function Conversation({
                             </div>
                         ))}
                         {sending && (
-                            <div className="flex justify-start">
-                                <p className="rounded-2xl rounded-bl-sm bg-white px-3.5 py-2 text-sm text-slate-600 shadow-sm ring-1 ring-slate-200">
-                                    Typing…
-                                </p>
+                            <div
+                                className="flex justify-start"
+                                role="status"
+                                aria-live="polite"
+                            >
+                                <span className="sr-only">
+                                    The assistant is typing
+                                </span>
+                                <div
+                                    aria-hidden="true"
+                                    className="flex items-center gap-1 rounded-2xl rounded-bl-sm bg-white px-3.5 py-3 shadow-sm ring-1 ring-slate-200"
+                                >
+                                    {[0, 150, 300].map((delay) => (
+                                        <span
+                                            key={delay}
+                                            style={{
+                                                animationDelay: `${delay}ms`,
+                                            }}
+                                            className="size-1.5 animate-bounce rounded-full bg-slate-400 motion-reduce:animate-none"
+                                        />
+                                    ))}
+                                </div>
                             </div>
                         )}
                     </div>
