@@ -36,6 +36,8 @@ No `.env` change is needed. The actions are checkboxes in the CMS.
 
 ## 4. Run the tests (use the Staff Testing Record)
 
+After the 48 scenarios, run the "Round 2" rows 49 to 59 in the same record: they re-check the five P1 changes (commit 8675f3de) and need a few extra test products described there. Round 2 is not part of the 47/48 sign-off. It has since been run on the isolated pilot (rows 49 to 59): the owner ran them by hand and retested after the fixes, and Claude then repeated all 11 rows in a real Chrome browser (11 tested, 11 passed, 0 failed, 0 skipped). The details are in the testing record (the owner's own retests were not dated by the tester). Original scenarios 1 to 48 have still not been run by a person, scenario 42 and the action-dependent scenarios are untested, and none of this establishes production readiness.
+
 Use `INTERNAL_AI_DISC190_STAFF_TESTING_RECORD.md`: 48 scenarios, each with the message to type, the expected answer and the failure condition. Fill in the actual response and Pass/Fail only after you really did the test.
 
 **Guest order (scenarios 1–17).** Not logged in. (Guest checkout is the "Allow Guest Checkout" switch in **Admin ▸ Settings**; scenario 17 turns it off, then turn it on again.) Type `I want to buy <test product>`, answer the questions one at a time (quantity, "more products?", name, mobile number, address, district, thana). Read the summary, then type `yes`. The reply must give a real order number. Try wrong phones, "should I confirm?", a double `yes`, a price change in Admin before `yes`, and a sold-out product.
