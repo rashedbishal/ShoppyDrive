@@ -56,6 +56,11 @@ Schedule::command('activitylog:clean --force')->dailyAt('03:50')->timezone('Asia
 Schedule::command('logs:trim')->dailyAt('03:55')->timezone('Asia/Dhaka')->withoutOverlapping(1440, false);
 
 // OPS-001: keeps /sitemap.xml current for search engines.
+// Internal AI vocabulary self-enrichment: queues discovery for new/changed/stale catalogue entities (jobs run in the drain below).
+Schedule::command('internal-ai:enrich-vocabulary')->dailyAt((string) config('internal_ai_enrichment.schedule_time', '04:30'))->timezone('Asia/Dhaka')->withoutOverlapping(1440, false)
+    ->when(fn (): bool => (bool) config('internal_ai_enrichment.enabled'));
+// Internal AI hybrid learning: reviews what Groq-assisted messages taught (no external call, no customer wait).
+Schedule::command('internal-ai:learn-patterns')->dailyAt((string) config('internal_ai_hybrid.schedule_time', '05:00'))->timezone('Asia/Dhaka')->withoutOverlapping(60, false);
 Schedule::command('sitemap:generate')->dailyAt('04:00')->timezone('Asia/Dhaka')->withoutOverlapping(1440, false);
 
 // BIZ-027: fallback for the Steadfast webhook, so a missed or rejected message

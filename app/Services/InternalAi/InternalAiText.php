@@ -56,6 +56,17 @@ class InternalAiText
         return false;
     }
 
+    /**
+     * Bengali spelling variants that people type interchangeably, folded to one form for MATCHING vocabulary only
+     * (ী to ি, ূ to ু). Never applied to a message that is shown or stored: "কি" and "কী" differ in meaning, so the
+     * customer's own words stay as typed. Both signs are three bytes in UTF-8, so a match found in the folded text sits
+     * at the same byte offset in the original.
+     */
+    public static function foldBengali(string $text): string
+    {
+        return strtr($text, ['ী' => 'ি', 'ূ' => 'ু']);
+    }
+
     /** Removes a whole word or phrase, leaving everything else. */
     public static function without(string $text, string $phrase): string
     {

@@ -126,6 +126,12 @@ class InternalAiLanguage
         return count(array_intersect($words, self::ENGLISH_CUES)) >= 2;
     }
 
+    /** @return list<string> The Bengali words the shop knows as products ("ঘড়ি", "ছাতা"). */
+    public function productWords(): array
+    {
+        return array_values(array_filter(array_keys(self::PRODUCT_WORDS), fn (string|int $word): bool => preg_match('/^\p{Bengali}+$/u', (string) $word) === 1));
+    }
+
     /** @return list<string> The token plus its English equivalents. */
     public function productForms(string $token): array
     {

@@ -106,7 +106,7 @@ class InternalAiBengali
     public static function latinSkeleton(string $word): string
     {
         $word = strtr($word, ['bh' => 'v', 'ph' => 'f', 'kh' => 'k', 'gh' => 'g', 'dh' => 'd', 'th' => 't', 'ch' => 'c', 'sh' => 's', 'jh' => 'j',
-            'ee' => 'i', 'oo' => 'u', 'ou' => 'o', 'ow' => 'o', 'aw' => 'o', 'w' => 'o', 'y' => 'i', 'z' => 'j']);
+            'mb' => 'nb', 'mp' => 'np', 'ee' => 'i', 'oo' => 'u', 'ou' => 'o', 'ow' => 'o', 'aw' => 'o', 'w' => 'o', 'y' => 'i', 'z' => 'j']);
 
         return preg_replace('/(.)\1+/', '$1', $word) ?? $word;
     }
@@ -148,6 +148,216 @@ class InternalAiBengali
         $word = str_replace(["\u{09BC}", "\u{0981}", "\u{09CD}"], '', $word);
 
         return preg_replace('/(\p{Bengali})\1+/u', '$1', $word) ?? $word;
+    }
+
+    /**
+     * The words of a vocabulary, ready for {@see nearest()}: each with its letters and with the case endings
+     * a customer may have typed after it ("ঘড়ি" and "ঘড়ির"), so the work is done once, not per message.
+     *
+     * @param  list<string>  $vocabulary  Known Bengali words.
+     * @return list<array{word: string, letters: list<string>, surface: string}>
+     */
+    public static function prepare(array $vocabulary): array
+    {
+        $prepared = [];
+
+        foreach ($vocabulary as $word) {
+            foreach (['', ...self::ENDINGS] as $ending) {
+                // The stem's repeats are collapsed on its own, so "ঘর" + "র" is not read as "ঘর".
+                $letters = [...self::letters($word), ...($ending === '' ? [] : mb_str_split($ending))];
+
+                if (count($letters) >= 3) {
+                    $prepared[] = ['word' => $word, 'letters' => $letters, 'surface' => $word.$ending];
+                }
+            }
+        }
+
+        return $prepared;
+    }
+
+    /**
+     * The one known Bengali word that a mistyped one is a single edit away from: a dropped, added, wrong or
+     * swapped letter or vowel sign ("ছতা", "ছাত", "ঘড়র" for "ছাতা", "ঘড়ির"). A change of consonant is only
+     * allowed in words of six letters or more, so that a short real word ("বোল") is never turned into
+     * another ("বোতল"). Two different words that would both fit mean no change.
+     *
+     * @param  list<array{word: string, letters: list<string>, surface: string}>  $prepared  From {@see prepare()}.
+     */
+    public static function nearest(string $word, array $prepared): ?string
+    {
+        if (preg_match('/^\p{Bengali}+$/u', $word) !== 1 || in_array($word, self::NEVER, true)) {
+            return null;
+        }
+
+        $key = self::letters($word);
+        $found = [];
+
+        if (count($key) < 3) {
+            return null;
+        }
+
+        foreach ($prepared as $entry) {
+            // Already a listed form, with or without a case ending: nothing to correct.
+            if ($entry['surface'] === $word) {
+                return null;
+            }
+
+            $other = $entry['letters'];
+
+            if ($other[0] !== $key[0] || abs(count($other) - count($key)) > 1) {
+                continue;
+            }
+
+            $distance = self::distance($key, $other);
+
+            if ($distance > 1 || ! self::onlyVowelsOrOneDroppedConsonant($key, $other) || (count($key) < 4 && ! self::lacksOnlyAVowelSign($key, $other))) {
+                continue;
+            }
+
+            $found[$distance][implode('', $other)][] = $entry['word'];
+        }
+
+        if ($found === []) {
+            return null;
+        }
+
+        // The closest spelling wins. Two listed forms with the same letters ("ঘড়ি" and "ঘড়ির", "ডেলিভারী"
+        // and "ডেলিভারি") are one word, and the shortest is used; two different words are a tie.
+        ksort($found);
+        $closest = reset($found);
+
+        if (count($closest) !== 1) {
+            return null;
+        }
+
+        $words = reset($closest);
+        usort($words, fn (string $a, string $b): int => mb_strlen($a) <=> mb_strlen($b));
+
+        return $words[0];
+    }
+
+    /**
+     * Whether a typed word and a listed word differ only in vowel signs, or by one consonant the typist left
+     * out of a long word. A different consonant is a different word ("স্মার্ট" is not "স্কার্ট").
+     *
+     * @param  list<string>  $typed
+     * @param  list<string>  $listed
+     */
+    private static function onlyVowelsOrOneDroppedConsonant(array $typed, array $listed): bool
+    {
+        $typedConsonants = self::consonants($typed);
+        $listedConsonants = self::consonants($listed);
+
+        if ($typedConsonants === $listedConsonants) {
+            return true;
+        }
+
+        if (count($typed) < 6 || count($listedConsonants) !== count($typedConsonants) + 1) {
+            return false;
+        }
+
+        foreach (array_keys($listedConsonants) as $index) {
+            $without = $listedConsonants;
+            unset($without[$index]);
+
+            if (array_values($without) === $typedConsonants) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the typed letters are the listed ones with exactly one dependent vowel sign missing ("ছতা" for
+     * "ছাতা"). A short typed word may only be completed this way, so that a real short word ("গান") is
+     * never grown into another by an added vowel letter.
+     *
+     * @param  list<string>  $typed
+     * @param  list<string>  $listed
+     */
+    private static function lacksOnlyAVowelSign(array $typed, array $listed): bool
+    {
+        if ($typed === $listed) {
+            return true;
+        }
+
+        if (count($listed) !== count($typed) + 1) {
+            return false;
+        }
+
+        foreach ($listed as $index => $letter) {
+            if (preg_match('/^[\x{09BE}-\x{09CC}]$/u', $letter) === 1) {
+                $without = $listed;
+                unset($without[$index]);
+
+                if (array_values($without) === $typed) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * A word as comparable letters: nukta dropped (ড় and ড are one), the long and short vowel signs the
+     * same, and a letter typed twice in a row once.
+     *
+     * @return list<string>
+     */
+    private static function letters(string $word): array
+    {
+        $word = \Normalizer::normalize($word, \Normalizer::FORM_D) ?: $word;
+        $word = strtr(str_replace("\u{09BC}", '', $word), ["\u{09C0}" => "\u{09BF}", "\u{09C2}" => "\u{09C1}", "\u{0988}" => "\u{0987}", "\u{098A}" => "\u{0989}"]);
+        $letters = [];
+
+        foreach (mb_str_split($word) as $letter) {
+            if ($letters === [] || end($letters) !== $letter) {
+                $letters[] = $letter;
+            }
+        }
+
+        return $letters;
+    }
+
+    /**
+     * @param  list<string>  $letters
+     * @return list<string>
+     */
+    private static function consonants(array $letters): array
+    {
+        return array_values(array_filter($letters, fn (string $letter): bool => preg_match('/^[\x{0995}-\x{09B9}\x{09CD}\x{09CE}]$/u', $letter) === 1));
+    }
+
+    /**
+     * Edit distance between two letter lists, counting a swap of neighbours as one edit.
+     *
+     * @param  list<string>  $a
+     * @param  list<string>  $b
+     */
+    private static function distance(array $a, array $b): int
+    {
+        $rows = [];
+
+        for ($i = 0; $i <= count($a); $i++) {
+            for ($j = 0; $j <= count($b); $j++) {
+                if ($i === 0 || $j === 0) {
+                    $rows[$i][$j] = $i + $j;
+
+                    continue;
+                }
+
+                $cost = $a[$i - 1] === $b[$j - 1] ? 0 : 1;
+                $rows[$i][$j] = min($rows[$i - 1][$j] + 1, $rows[$i][$j - 1] + 1, $rows[$i - 1][$j - 1] + $cost);
+
+                if ($i > 1 && $j > 1 && $a[$i - 1] === $b[$j - 2] && $a[$i - 2] === $b[$j - 1]) {
+                    $rows[$i][$j] = min($rows[$i][$j], $rows[$i - 2][$j - 2] + 1);
+                }
+            }
+        }
+
+        return $rows[count($a)][count($b)];
     }
 
     private static function match(string $stem): ?string

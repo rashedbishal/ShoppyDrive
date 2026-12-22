@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\InternalAi;
 
+use App\Models\InternalAiVocabularyTerm;
 use App\Models\Setting;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Wording the shop owner approved in Admin > AI Assistant > Internal AI
@@ -46,6 +48,61 @@ class InternalAiVocabulary
             'examples' => (array) ($stored['examples'] ?? []),
             'replies' => (array) ($stored['replies'] ?? []),
         ];
+    }
+
+    private const ENRICHED_VERSION_KEY = 'internal-ai:enriched-vocabulary-version';
+
+    /**
+     * Wording found by the self-enrichment (Admin > AI Assistant > Vocabulary discovery) and approved, automatically or by
+     * an admin: `synonyms` (phrase => the catalogue name it means) and `contextual` (the same, applied only when the message
+     * also holds one of `needs`). Read-only understanding like the rest; it cannot add an action. Empty, never an error,
+     * when the table or cache is unavailable, so the assistant keeps working on its built-in and admin-approved wording.
+     *
+     * @return array{synonyms: array<string, string>, contextual: list<array{term: string, canonical: string, needs: list<string>}>}
+     */
+    public function enriched(): array
+    {
+        try {
+            $library = app(InternalAiVocabularyLibrary::class);
+            $key = 'internal-ai:enriched-vocabulary:'.Cache::get(self::ENRICHED_VERSION_KEY, '0').':'.$library->version();
+
+            return Cache::rememberForever($key, function () use ($library): array {
+                $synonyms = [];
+                $contextual = [];
+                // The built-in vocabulary always wins: a word it learned after a term was approved is dropped here, whatever the term's status.
+                $builtIn = [];
+
+                $compiled = $library->compiled();
+
+                foreach ([...array_keys($compiled['words']), ...array_keys($compiled['phrases']), ...array_values($compiled['words']), ...array_values($compiled['phrases'])] as $word) {
+                    $builtIn[InternalAiText::foldBengali((string) $word)] = true;
+                }
+
+                foreach (InternalAiVocabularyTerm::query()->where('status', InternalAiVocabularyTerm::ACTIVE)->where('vocabulary_type', '!=', 'learned_pattern')->orderByDesc('confidence')->get(['normalized_term', 'canonical_key', 'context_words']) as $term) {
+                    if (isset($builtIn[InternalAiText::foldBengali($term->normalized_term)])) {
+                        continue;
+                    }
+
+                    $needs = array_values(array_filter((array) $term->context_words, 'is_string'));
+                    $needs === []
+                        ? $synonyms[$term->normalized_term] ??= $term->canonical_key
+                        : $contextual[] = ['term' => $term->normalized_term, 'canonical' => $term->canonical_key, 'needs' => $needs];
+                }
+
+                return ['synonyms' => $synonyms, 'contextual' => $contextual];
+            });
+        } catch (\Throwable) {
+            return ['synonyms' => [], 'contextual' => []];
+        }
+    }
+
+    public static function flushEnriched(): void
+    {
+        try {
+            Cache::forever(self::ENRICHED_VERSION_KEY, (string) hrtime(true));
+        } catch (\Throwable) {
+            // The next cache expiry picks the change up.
+        }
     }
 
     public function reply(string $key, string $language): ?string

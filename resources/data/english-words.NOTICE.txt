@@ -1,0 +1,32 @@
+english-words.txt
+
+A list of 52,271 common English words of 3 to 10 lower-case letters. It is used only to recognise a
+correctly spelt English word, so that the Internal AI assistant never "corrects" it into another word.
+It holds no definitions, no customer data and nothing specific to this shop.
+
+Source: the word list of the Debian package "wamerican" (/usr/share/dict/american-english, built from
+SCOWL, the Spell Checker Oriented Word Lists), filtered to lower-case words of 3 to 10 letters with no
+apostrophe or accent. Proper names, abbreviations and inflections present in that list are included as
+it supplied them.
+
+SCOWL is Copyright 2000-2011 by Kevin Atkinson, with the further notices below, taken from the
+package's copyright file.
+
+  Permission to use, copy, modify, distribute and sell these word lists, the associated scripts, the
+  output created from the scripts, and its documentation for any purpose is hereby granted without fee,
+  provided that the above copyright notice appears in all copies and that both that copyright notice
+  and this permission notice appear in supporting documentation. Kevin Atkinson makes no
+  representations about the suitability of this array for any purpose. It is provided "as is" without
+  express or implied warranty.
+
+Parts of SCOWL come from the public domain: the Moby lexicon project (Grady Ward), Brian Kelk's "UK
+English Wordlist With Frequency Classification" and Alan Beale's 12Dicts package.
+
+Inflections in SCOWL were produced with the WordNet database, WordNet 1.6, Copyright 1997 by Princeton
+University. All rights reserved. THIS SOFTWARE AND DATABASE IS PROVIDED "AS IS" AND PRINCETON
+UNIVERSITY MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED. The name of Princeton University
+or Princeton may not be used in advertising or publicity pertaining to the software and/or database.
+Title to copyright in this software, database and any associated documentation shall at all times
+remain with Princeton University.
+
+The word list was copied here under these terms; this notice must stay with it.

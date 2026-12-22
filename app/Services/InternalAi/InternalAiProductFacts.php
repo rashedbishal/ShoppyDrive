@@ -105,9 +105,12 @@ class InternalAiProductFacts
         $snippets = $this->snippets($product);
         $found = [];
         $missing = [];
+        // A brand is a coined word ("Carryco"): it never states a feature, so a prefix it happens to share with one ("carry") is not evidence.
+        $brand = mb_strtolower(trim((string) $product->brand?->name));
+        $featureSnippets = $brand === '' ? $snippets : array_values(array_filter($snippets, fn (array $snippet): bool => mb_strtolower($snippet['text']) !== $brand));
 
         foreach ($concepts as $concept => $dataWords) {
-            $hits = $this->matching($snippets, $dataWords);
+            $hits = $this->matching($featureSnippets, $dataWords);
             // The product's own title is evidence only when nothing else says it.
             $others = array_values(array_diff($hits, [(string) $product->name]));
             $hits = $others !== [] ? $others : $hits;

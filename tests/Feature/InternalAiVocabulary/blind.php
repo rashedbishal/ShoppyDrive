@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 /*
+ * DEVELOPER-AUTHORED (not an independent evaluation: see the provenance note in InternalAiVocabularyEvaluationTest).
  * Held-out set for the DISC-177 vocabulary work. Written before any of it was
  * run, and never used to change the engine or the vocabulary. Same row shape as dev.php.
  */

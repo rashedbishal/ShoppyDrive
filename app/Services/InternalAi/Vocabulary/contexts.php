@@ -93,4 +93,64 @@ return [
             ['when' => '/\b(pay|payment|visa|master|mastercard|debit|credit|bank|bkash|nagad|checkout|online)\b|পেমেন্ট|ডেবিট|ক্রেডিট|ভিসা/u', 'meaning' => 'a payment card', 'canonical' => 'payment', 'examples' => ['can i pay by card', 'card payment ache']],
         ],
     ],
+    [
+        // V-1: "ashe" is "comes" about a parcel and a typo of "ache" (is there) about a product.
+        'term' => 'ashe',
+        'cases' => [
+            ['when' => '/\b(?:order|parcel|delivery|courier|package)s?\b.*\b(?:nai|ni|nei|nay|ekhono|ekhno|ekhon|keno|kobe|late|dere)\b|\b(?:nai|ni|nei|ekhono|ekhno|keno|kobe)\b.*\b(?:order|parcel|delivery|courier|package)s?\b/u', 'meaning' => 'has not arrived', 'canonical' => 'order where', 'examples' => ['order ashe nai', 'parcel ashe nai ekhono']],
+        ],
+    ],
+    [
+        // V-1: "asche" is "comes" about a parcel and a typo of "ache" (is there) about a product.
+        'term' => 'asche',
+        'cases' => [
+            ['when' => '/\b(?:order|parcel|delivery|courier|package)s?\b.*\b(?:nai|ni|nei|nay|ekhono|ekhno|ekhon|keno|kobe|late|dere)\b|\b(?:nai|ni|nei|ekhono|ekhno|keno|kobe)\b.*\b(?:order|parcel|delivery|courier|package)s?\b/u', 'meaning' => 'has not arrived', 'canonical' => 'order where', 'examples' => ['order asche nai', 'parcel asche nai ekhono']],
+        ],
+    ],
+    [
+        // V-1: "aschhe" is "comes" about a parcel and a typo of "ache" (is there) about a product.
+        'term' => 'aschhe',
+        'cases' => [
+            ['when' => '/\b(?:order|parcel|delivery|courier|package)s?\b.*\b(?:nai|ni|nei|nay|ekhono|ekhno|ekhon|keno|kobe|late|dere)\b|\b(?:nai|ni|nei|ekhono|ekhno|keno|kobe)\b.*\b(?:order|parcel|delivery|courier|package)s?\b/u', 'meaning' => 'has not arrived', 'canonical' => 'order where', 'examples' => ['order aschhe nai', 'parcel aschhe nai ekhono']],
+        ],
+    ],
+    [
+        // V-1: "aschee" is "comes" about a parcel and a typo of "ache" (is there) about a product.
+        'term' => 'aschee',
+        'cases' => [
+            ['when' => '/\b(?:order|parcel|delivery|courier|package)s?\b.*\b(?:nai|ni|nei|nay|ekhono|ekhno|ekhon|keno|kobe|late|dere)\b|\b(?:nai|ni|nei|ekhono|ekhno|keno|kobe)\b.*\b(?:order|parcel|delivery|courier|package)s?\b/u', 'meaning' => 'has not arrived', 'canonical' => 'order where', 'examples' => ['order aschee nai', 'parcel aschee nai ekhono']],
+        ],
+    ],
+    [
+        // V-1: "ase" is "comes" about a parcel and a typo of "ache" (is there) about a product.
+        'term' => 'ase',
+        'cases' => [
+            ['when' => '/\b(?:order|parcel|delivery|courier|package)s?\b.*\b(?:nai|ni|nei|nay|ekhono|ekhno|ekhon|keno|kobe|late|dere)\b|\b(?:nai|ni|nei|ekhono|ekhno|keno|kobe)\b.*\b(?:order|parcel|delivery|courier|package)s?\b/u', 'meaning' => 'has not arrived', 'canonical' => 'order where', 'examples' => ['order ase nai', 'parcel ase nai ekhono']],
+        ],
+    ],
+    [
+        // V-1: "asey" is "comes" about a parcel and a typo of "ache" (is there) about a product.
+        'term' => 'asey',
+        'cases' => [
+            ['when' => '/\b(?:order|parcel|delivery|courier|package)s?\b.*\b(?:nai|ni|nei|nay|ekhono|ekhno|ekhon|keno|kobe|late|dere)\b|\b(?:nai|ni|nei|ekhono|ekhno|keno|kobe)\b.*\b(?:order|parcel|delivery|courier|package)s?\b/u', 'meaning' => 'has not arrived', 'canonical' => 'order where', 'examples' => ['order asey nai', 'parcel asey nai ekhono']],
+        ],
+    ],
+    [
+        // "light weight" (two words) never means a lamp, even in a shop that sells lights, where the bare word "light" is left alone.
+        'term' => 'light weight',
+        'cases' => [
+            ['when' => '/./u', 'meaning' => 'lightweight', 'canonical' => 'lightweight', 'examples' => ['light weight bag', 'light weight watch']],
+        ],
+        'ask' => ['en' => 'Do you mean something lightweight?', 'bn' => 'আপনি কি হালকা ওজনের কিছু বোঝাচ্ছেন?', 'bl' => 'Apni ki halka ojoner kichu bujhchen?'],
+    ],
+    [
+        // V-4: "how long" is a delivery question, a battery or warranty question, or a length question.
+        'term' => 'how long',
+        'cases' => [
+            ['when' => '/\b(?:battery|charge|charging|backup|warranty|guarantee|last|lasts|lasting|use|used)\b/u', 'meaning' => 'a duration of a product feature', 'canonical' => null, 'examples' => ['how long is the battery', 'how long does it last']],
+            ['when' => '/\b(?:deliver\w*|parcel|order|shipping|shipment|courier|arrive\w*|reach\w*|dispatch\w*)\b/u', 'meaning' => 'delivery time', 'canonical' => 'delivery time', 'examples' => ['how long does delivery take', 'how long will my parcel take']],
+            ['when' => '/\b(?:strap|cable|wire|cord|rope|belt|chain|sleeve|dress|length|hair|curtain|pipe|is it|is this|are they)\b/u', 'meaning' => 'a length', 'canonical' => 'size', 'examples' => ['how long is the cable']],
+        ],
+        'ask' => ['en' => 'By "how long", do you mean delivery time, how long a product lasts, or its length?', 'bn' => '"কতক্ষণ/কত লম্বা" বলতে আপনি কি ডেলিভারির সময়, পণ্য কতদিন চলে, নাকি পণ্যের দৈর্ঘ্য বোঝাচ্ছেন?', 'bl' => '"how long" bolte apni ki delivery-r shomoy, product koto din chole, naki product-er lomba bojhachchen?'],
+    ],
 ];

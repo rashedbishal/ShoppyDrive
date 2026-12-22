@@ -106,6 +106,12 @@ class InternalAiVocabularyLibrary
         return self::$full = Cache::remember($key, 86400, fn (): array => $this->compile());
     }
 
+    /** Changes whenever the built-in vocabulary files change (used to re-check anything derived from them). */
+    public function version(): string
+    {
+        return self::VERSION.':'.$this->fingerprint();
+    }
+
     /** @return array<string, true> Single words that are misspellings, for reporting a correction. */
     public function typoWords(): array
     {

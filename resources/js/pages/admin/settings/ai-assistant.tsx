@@ -221,6 +221,12 @@ export default function AiAssistantSettings({
                                         Review unanswered messages and manage
                                         wording
                                     </Link>
+                                    <Link
+                                        href="/admin/settings/ai-assistant/vocabulary"
+                                        className="ml-4 inline-block text-sm font-medium text-brand underline underline-offset-2"
+                                    >
+                                        Vocabulary discovery
+                                    </Link>
                                     <ul className="space-y-1 text-sm text-slate-700">
                                         <li>
                                             Products it can find:{' '}

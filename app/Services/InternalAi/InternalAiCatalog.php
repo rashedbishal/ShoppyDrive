@@ -11,6 +11,7 @@ use App\Models\ProductVariant;
 use App\Models\SubCategory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Read-only product lookups for the Internal AI: which product and variant a
@@ -41,9 +42,9 @@ class InternalAiCatalog
         'পরামর্শ', 'তুলনা', 'আর', 'ও', 'এবং', 'থেকে', 'মতো', 'এর', 'যে', 'কোন', 'কোনটা', 'হবে',
         'পাওয়া', 'যাবে', 'যায়', 'পাব', 'পাবো', 'দেওয়া', 'দেয়া', 'নাকি', 'above', 'over', 'below', 'within', 'least', 'minimum', 'maximum', 'max', 'min', 'pawa', 'jabe', 'jay', 'pabo', 'nibo', 'nebo', 'dekhacchi', 'aro', 'arekta', 'kom', 'beshi',
         // Filler of a follow-up: "ar wallet?" (and the wallet?), "no I meant the Pro", "আপনাদের কাছে ছাতা আছে?".
-        'ar', 'ebong', 'meant', 'mean', 'kache', 'কাছে',
+        'ar', 'ebong', 'meant', 'mean', 'kache', 'কাছে', 'apnara', 'rakhen', 'আপনারা', 'রাখেন',
         // Chat slang and Banglish glue: "wat is d price", "u hv umbrella", "2000 theke 3000 takar moddhe", "what about earbuds instead".
-        'instead', 'wat', 'wats', 'whats', 'hv', 'hav', 'ur', 'dis', 'dat', 'takar', 'takay', 'theke', 'porjonto', 'পর্যন্ত',
+        'instead', 'wat', 'wats', 'whats', 'hv', 'hav', 'ur', 'dis', 'dat', 'btw', 'asap', 'bcz', 'coz', 'cuz', 'wht', 'whts', 'pls', 'plz', 'plzz', 'pleas', 'takar', 'takay', 'theke', 'porjonto', 'পর্যন্ত',
     ];
 
     /** The words that name an option, not a product: "red t-shirt in size L" looks for the t-shirt. */
@@ -56,13 +57,47 @@ class InternalAiCatalog
     {
         $words = preg_split('/[^\p{L}\p{M}\p{N}\-\']+/u', $message, -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
+        $named = null;
+
         return array_values(array_unique(array_filter(
             $words,
-            fn (string $word): bool => ! in_array($word, self::STOPWORDS, true)
+            fn (string $word): bool => (! in_array($word, self::STOPWORDS, true) || $this->isProductLineWord($word, $message, $named))
                 && mb_strlen($word) >= 2
                 && preg_match('/^\d+$/', $word) !== 1
                 && preg_match('/^[\d\x{09E6}-\x{09EF}]+(?:-[\d\x{09E6}-\x{09EF}]+)+$/u', $word) !== 1,
         )));
+    }
+
+    /**
+     * Words that are usually only conversation ("max 2000", "the best") but that a visible product's own name can
+     * contain ("Bassline Max"): they stay search words when a product is named that way and no number is next to them.
+     * Read from the live catalogue, so a product uploaded tomorrow is understood without a vocabulary change.
+     *
+     * @param  array<string, true>|null  $named
+     */
+    private function isProductLineWord(string $word, string $message, ?array &$named): bool
+    {
+        if (! in_array($word, ['max', 'maximum', 'min', 'minimum', 'best', 'good', 'nice'], true)) {
+            return false;
+        }
+
+        if (preg_match('/\b'.$word.'\b\D{0,12}\d|\d\D{0,12}\b'.$word.'\b/u', $message) === 1) {
+            return false;
+        }
+
+        $named ??= Cache::remember('internal-ai:product-line-words:'.InternalAiCatalogVersion::current(), 600, function (): array {
+            $words = [];
+
+            foreach (Product::query()->visible()->pluck('name') as $name) {
+                foreach (preg_split('/[^\p{L}\p{M}\p{N}]+/u', mb_strtolower((string) $name), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $part) {
+                    $words[$part] = true;
+                }
+            }
+
+            return $words;
+        });
+
+        return isset($named[$word]);
     }
 
     /**
@@ -213,7 +248,8 @@ class InternalAiCatalog
 
                 foreach ($forms as $alternatives) {
                     foreach ($alternatives as $form) {
-                        if (preg_match('/(?<![\p{L}\p{N}])'.preg_quote($form, '/').'/u', $haystack) === 1) {
+                        // A short word is matched whole ("light" is not "lightweight"); longer ones may carry an ending ("waterproofing").
+                        if (preg_match('/(?<![\p{L}\p{N}])'.preg_quote($form, '/').(mb_strlen($form) <= 5 ? '(?![\p{L}\p{N}])' : '').'/u', $haystack) === 1) {
                             $matched++;
 
                             break;

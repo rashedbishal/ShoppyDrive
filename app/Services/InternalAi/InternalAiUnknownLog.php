@@ -23,6 +23,19 @@ class InternalAiUnknownLog
 
     private bool $paused = false;
 
+    /** Why the engine last said it was unsure, in this request (even when the message itself is not stored). */
+    private ?string $lastReason = null;
+
+    public function lastReason(): ?string
+    {
+        return $this->lastReason;
+    }
+
+    public function forgetReason(): void
+    {
+        $this->lastReason = null;
+    }
+
     /** Runs $callback without recording anything (an admin trying wording out). */
     public function paused(\Closure $callback): mixed
     {
@@ -37,6 +50,7 @@ class InternalAiUnknownLog
 
     public function record(string $message, string $language, string $reason): void
     {
+        $this->lastReason = $reason;
         $message = $this->paused ? null : $this->sanitise($message);
 
         if ($message === null) {

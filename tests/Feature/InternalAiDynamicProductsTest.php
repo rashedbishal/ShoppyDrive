@@ -40,7 +40,9 @@ function dynProduct(string $name, string $category, array $attributes = []): Pro
     $category = Category::query()->where('name', $category)->first() ?? Category::factory()->create(['name' => $category]);
 
     return Product::factory()->create($attributes + [
-        'name' => $name, 'category_id' => $category->id, 'price' => 650, 'stock_quantity' => 7, 'meta_keywords' => null,
+        // No random sub-category: the factory otherwise picks one Faker word, and "minima" starts with "mini", so a
+        // "mini fan" search matched a renamed product through its sub-category name about once in 249 runs.
+        'name' => $name, 'category_id' => $category->id, 'sub_category_id' => null, 'price' => 650, 'stock_quantity' => 7, 'meta_keywords' => null,
         'short_description' => null, 'description' => null, 'specifications' => null,
     ]);
 }

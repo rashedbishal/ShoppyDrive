@@ -24,6 +24,16 @@ trait HandlesInternalAiContext
     private const COMBINABLE = ['availability', 'shipping', 'return_policy', 'payment', 'offers', 'recommend', 'compare', 'order_status', 'list_orders', 'store_info', 'categories', 'reviews'];
 
     /** Words around a product name that don't make the match doubtful. */
+    /** Words that carry the tone of a message and never name a product ("actually under 500"). */
+    private const FILLER = ['actually', 'also', 'just', 'maybe', 'myself', 'yourself', 'something', 'anything', 'everything', 'really', 'well', 'okay', 'then', 'now', 'instead', 'rather', 'still', 'even', 'only', 'sure', 'sorry', 'wait', 'again', 'another', 'other', 'others', 'different', 'else', 'ones', 'those', 'these', 'them', 'there', 'here', 'thing', 'things', 'stuff', 'kindly', 'ahh', 'hmm', 'umm', 'yeah', 'yes', 'nope', 'lets', 'let', 'need', 'looking', 'like', 'would', 'could', 'should'];
+
+    /** Wording that asks for the highest value, or the lowest, of a specification. */
+    private const SPEC_UP = '/\b(?:best|better|longest|longer|highest|higher|most|more|max|maximum|largest|bigger|biggest|greater|greatest|beshi|besi|bhalo|valo|sera)\b|ভালো|বেশি|বেশী|সেরা/u';
+
+    private const SPEC_UP_EXPLICIT = '/\b(?:longest|longer|highest|higher|most|more|max|maximum|largest|bigger|biggest|greater|greatest|beshi|besi)\b|বেশি|বেশী/u';
+
+    private const SPEC_DOWN = '/\b(?:lowest|lower|least|less|shortest|shorter|smallest|smaller|lightest|lighter|min|minimum|kom)\b|কম|ছোট/u';
+
     private const CONVERSATIONAL = ['products', 'product', 'items', 'item', 'want', 'show', 'good', 'cheap', 'more', 'buy', 'it', 'gift', 'hello', 'thanks', 'price', 'bhai', 'apu', 'sir', 'please', 'ki', 'koto', 'available', 'ache', 'ase', 'একটা', 'একটি', 'ভাই', 'আপু', 'কি', 'কী', 'ta', 'ekta', 'kono', 'কোনো'];
 
     /** What was shown long ago is no longer "this one". */
@@ -167,10 +177,17 @@ trait HandlesInternalAiContext
     {
         $this->rawMessage = $this->language->normalize($text);
 
-        if ($this->detector->isPrivacyProbe($text)) {
+        // The refusal also reads the corrected spelling: "track order of my frend" asks for someone else's order.
+        if ($this->detector->isPrivacyProbe($text) || $this->detector->isPrivacyProbe($this->understanding->rewrite($text)['text'])) {
             $this->unknown->record($text, $this->lang, 'off_topic');
 
             return $this->say('refuse_private');
+        }
+
+        // A question word where the product's name belongs ("price of what") is not a name: ask which, and
+        // never answer for the product on screen, since autocorrect may have swapped the word for another.
+        if (preg_match('/\b(?:price|prices|cost|stock|details?|available|availability|dam|daam)\b.*\b(?:of|for|about)\s+(?:what|wat|wht|which)\s*[?!.]*$/u', $this->rawMessage) === 1) {
+            return $this->say('which_product');
         }
 
         // A number of eight digits or more is not a budget, and is not guessed at.
@@ -227,6 +244,11 @@ trait HandlesInternalAiContext
         // "premium speaker battery life": the product's own specification of that name comes first.
         if (in_array($intent, [null, 'availability', 'details'], true) && $analysis['act'] !== 'refusal' && ($specification = $this->specificationAnswer($text, $understood)) !== null) {
             return $specification;
+        }
+
+        // The same question across several products ("which speaker has the best battery backup?", "its warranty" with two shown).
+        if (in_array($intent, [null, 'availability', 'details', 'recommend'], true) && $analysis['act'] !== 'refusal' && ($across = $this->specificationAcrossProducts($text, $understood)) !== null) {
+            return $across;
         }
 
         // Questions about what a listing says, and requests for a kind of feature ("rechargeable", "waterproof").
@@ -709,6 +731,167 @@ trait HandlesInternalAiContext
     }
 
     /**
+     * "Which speaker has the best battery backup?", "battery backup koto?", "what about its warranty?" with
+     * several products in view: what each listing's own specification says, side by side. The products come from
+     * the category the message names, else from what was just shown, else from the whole shop; a winner is named
+     * only when the wording asks for a ranking and every value has the same unit. A listing that does not state
+     * the specification is shown as not specified, never guessed. Null unless a specification is asked.
+     */
+    private function specificationAcrossProducts(string $text, string $understood): ?string
+    {
+        $both = $this->rawMessage.' '.$understood;
+        $ranking = preg_match(self::SPEC_UP, $both) === 1 || preg_match(self::SPEC_DOWN, $both) === 1;
+        $asks = preg_match('/[?？]|\b(?:which|what|how|koto|kon|konta|compare|difference|about)\b|কত|কোন|কোনটা|কী|কি/u', $both) === 1;
+
+        // A statement that merely contains a specification word ("light weight bag") is a search, not a question.
+        if (! $asks && ! $ranking) {
+            return null;
+        }
+
+        if (($this->resolve($understood)['product'] ?? null) !== null) {
+            return null;
+        }
+
+        $category = $this->understanding->entities($understood)['category'] ?? null;
+        $shown = $this->catalog->visibleMany(array_slice((array) ($this->state['products'] ?? []), 0, 8));
+        $reference = preg_match(self::PRONOUN, $both) === 1 || preg_match('/\b(?:which one|which of|these|those|them|both|each|ogulo|egulo|konta|kon ta)\b|এগুলো|ওগুলো|কোনটা|দুটো/u', $both) === 1;
+
+        if ($category !== null) {
+            $pool = Product::query()->visible()->with('variants', 'category')->whereHas('category', fn ($query) => $query->where('name', $category))->limit(12)->get();
+            $scoped = true;
+        } elseif ($shown->count() >= 2 && $reference) {
+            $pool = $shown;
+            $scoped = true;
+        } elseif (! $reference && ! isset($this->state['focus'])) {
+            $pool = Product::query()->visible()->with('variants', 'category')->limit(60)->get();
+            $scoped = false;
+        } else {
+            return null;
+        }
+
+        $rows = [];
+
+        foreach ($pool as $product) {
+            $rows[] = ['product' => $product, 'spec' => $this->askedSpecifications($product, $understood)->first()];
+        }
+
+        $withSpec = array_values(array_filter($rows, fn (array $row): bool => $row['spec'] !== null));
+
+        if ($withSpec === [] || ($scoped && count($pool) < 2) || (! $scoped && count($withSpec) < 1)) {
+            return null;
+        }
+
+        $shownRows = array_slice($scoped ? $rows : $withSpec, 0, 6);
+        $key = InternalAiProductFacts::safe($withSpec[0]['spec']['key'], 60);
+        $lines = array_map(fn (array $row): string => '- ['.$row['product']->name.']('.route('product.show', $row['product']->slug).'): '
+            .($row['spec'] === null ? $this->say('spec_unspecified') : InternalAiProductFacts::safe($row['spec']['value'], 120)), $shownRows);
+        $reply = $this->say('spec_compare', ['key' => $key])."\n".implode("\n", $lines);
+        $winner = $this->specificationWinner($withSpec, $both, $ranking);
+
+        $this->state['products'] = array_map(fn (array $row): int => $row['product']->id, $shownRows);
+        unset($this->state['focus']);
+
+        if ($winner !== null) {
+            $this->state['focus'] = $winner['product']->id;
+            $reply .= "\n".$this->say($winner['highest'] ? 'spec_top' : 'spec_low', ['name' => $winner['product']->name, 'key' => $key, 'value' => InternalAiProductFacts::safe($winner['spec']['value'], 120)]);
+
+            if ($winner['product']->available_stock <= 0) {
+                $reply .= ' '.$this->say('spec_out_note');
+            }
+        }
+
+        return $reply;
+    }
+
+    /**
+     * The product whose numeric value is highest (or lowest) when the message asks for a ranking, every value is a
+     * number with the same unit, and "better" has a clear direction for this specification. Null otherwise.
+     *
+     * @param  list<array{product: Product, spec: array{key: string, value: string}|null}>  $withSpec
+     * @return array{product: Product, spec: array{key: string, value: string}, highest: bool}|null
+     */
+    private function specificationWinner(array $withSpec, string $message, bool $ranking): ?array
+    {
+        if (! $ranking || count($withSpec) < 2) {
+            return null;
+        }
+
+        $explicitUp = preg_match(self::SPEC_UP_EXPLICIT, $message) === 1;
+        $explicitDown = preg_match(self::SPEC_DOWN, $message) === 1;
+        $key = mb_strtolower((string) $withSpec[0]['spec']['key']);
+        $goodIsHigh = preg_match('/battery|backup|capacity|storage|memory|ram|life|hours?|range|runtime|power|speed|resolution|zoom|mah|watt|output/u', $key) === 1;
+
+        if (! $explicitUp && ! $explicitDown && ! ($goodIsHigh && preg_match(self::SPEC_UP, $message) === 1)) {
+            return null;
+        }
+
+        $units = [];
+        $numbers = [];
+
+        foreach ($withSpec as $index => $row) {
+            $value = (string) $row['spec']['value'];
+
+            if (preg_match('/\d+(?:[.,]\d+)?/', $value, $number) !== 1) {
+                return null;
+            }
+
+            $numbers[$index] = (float) str_replace(',', '.', $number[0]);
+            $units[] = rtrim(trim(mb_strtolower(preg_replace('/[\d.,\s]+/u', ' ', $value) ?? '')), 's');
+        }
+
+        if (count(array_unique($units)) !== 1 || count(array_unique($numbers)) < 2) {
+            return null;
+        }
+
+        $highest = ! $explicitDown;
+        $pick = $highest ? array_keys($numbers, max($numbers))[0] : array_keys($numbers, min($numbers))[0];
+
+        return ['product' => $withSpec[$pick]['product'], 'spec' => $withSpec[$pick]['spec'], 'highest' => $highest];
+    }
+
+    /**
+     * Products of one category whose own listing states every feature asked (and fit a budget given with it).
+     * Nothing is listed that does not say so, and a category with none says that instead of showing everything.
+     *
+     * @param  array<string, list<string>>  $concepts
+     * @param  array<string, mixed>  $entities
+     */
+    private function categoryWithFeature(string $category, array $concepts, array $entities): ?string
+    {
+        $maxPrice = isset($entities['max_price']) ? (float) $entities['max_price'] : null;
+        $minPrice = isset($entities['min_price']) ? (float) $entities['min_price'] : null;
+        $inCategory = Product::query()->visible()->with('variants', 'category', 'brand')->whereHas('category', fn ($query) => $query->where('name', $category))->limit(30)->get();
+        $statesFeature = fn (Product $product): bool => ($evidence = $this->facts->evidence($product, $concepts, []))['found'] !== [] && $evidence['missing'] === [];
+
+        // When every product of the category states the feature (or the feature is just another name for the product, "bluetooth speaker"), it narrows nothing: the normal search answers.
+        if ($inCategory->isEmpty() || $inCategory->every($statesFeature)) {
+            return null;
+        }
+
+        $matches = $inCategory
+            ->filter(fn (Product $product): bool => ($maxPrice === null || $this->catalog->price($product) <= $maxPrice) && ($minPrice === null || $this->catalog->price($product) >= $minPrice))
+            ->filter(function (Product $product) use ($concepts): bool {
+                $evidence = $this->facts->evidence($product, $concepts, []);
+
+                return $evidence['found'] !== [] && $evidence['missing'] === [];
+            })
+            ->sortByDesc(fn (Product $product): int => $product->available_stock > 0 ? 1 : 0)->values();
+
+        $this->state['last_intent'] = 'recommend';
+        $what = implode(', ', array_keys($concepts));
+
+        if ($matches->isEmpty()) {
+            $this->unknown->record($what.' '.$category, $this->lang, 'product_not_found');
+
+            return $this->say($maxPrice !== null || $minPrice !== null ? 'category_feature_none_budget' : 'category_feature_none', ['category' => $category, 'what' => $what]);
+        }
+
+        unset($this->state['focus'], $this->state['colour']);
+
+        return $this->say('concept_found', ['what' => $what])."\n".$this->listProducts($matches->take(4)->values());
+    }
+
+    /**
      * The specifications of a product that the message asks for by name: every word of the key
      * is in the message (in English, or in Bengali letters by sound) and the key is more than
      * the product's own name.
@@ -1151,6 +1334,17 @@ trait HandlesInternalAiContext
 
         $both = $text.' '.$understood;
         $concepts = InternalAiFeatureConcepts::detect($both);
+
+        // "বাচ্চাদের জন্য" names who it is for, not a feature the listing must state: the gift flow answers it.
+        if (array_keys($concepts) === ['kids'] && ! $aboutNamedProduct && preg_match(self::PRONOUN, $both) !== 1 && $this->understanding->recipient($text) !== null) {
+            $concepts = [];
+        }
+
+        // "light weight" is one feature (lightweight), not also a question about the product's weight.
+        if (isset($concepts['portable'], $concepts['weight']) && preg_match('/\blight[\s-]?weight\b/u', $both) === 1) {
+            unset($concepts['weight']);
+        }
+
         $asked = InternalAiFeatureConcepts::askWords($both);
         $others = array_values(array_diff($this->catalog->terms($understood), self::CONVERSATIONAL, $asked));
         $question = $analysis['act'] === 'question';
@@ -1215,6 +1409,13 @@ trait HandlesInternalAiContext
         $named = $this->understanding->entities($understood);
 
         if (isset($named['category']) || isset($named['brand'])) {
+            // "waterproof watch", "lightweight backpacks": the category's own listings that state the feature, never the whole category.
+            if ($concepts !== [] && isset($named['category']) && ! isset($named['brand']) && ! isset($concepts['kids'])) {
+                if (($featured = $this->categoryWithFeature((string) $named['category'], $concepts, $named)) !== null) {
+                    return $featured;
+                }
+            }
+
             return null;
         }
 
@@ -1259,6 +1460,16 @@ trait HandlesInternalAiContext
             $named = $this->catalog->search($understood, $others);
 
             if ($named->isEmpty()) {
+                // "waterproof bag" in a shop with no bags: the product word is what is missing, so say that instead of the generic reply.
+                if (in_array($analysis['primary'], [null, 'availability', 'recommend'], true) && count($others) <= 2) {
+                    $this->unknown->record($text, $this->lang, 'product_not_found');
+
+                    // The customer's own noun ("cable"), not the words the engine rewrote it into.
+                    $typed = array_values(array_diff($this->catalog->terms($this->rawMessage), self::CONVERSATIONAL, $asked, ['long', 'size', 'length', 'lamba']));
+
+                    return $this->say('unavailable_product', ['words' => implode(' ', $typed !== [] ? $typed : $others)]);
+                }
+
                 return null;
             }
 
@@ -1328,7 +1539,8 @@ trait HandlesInternalAiContext
             $wholeShop = InternalAiText::has($text, ['products', 'product', 'items', 'item', 'anything', 'everything', 'thing', 'things', 'stuff', 'jinis', 'jinish', 'পণ্য', 'জিনিস']);
             // A gift for someone is a new request, not a narrowing of the last search ("earbuds under 2000" then "gift for my mother").
             $newRequest = $gift || isset($entities['recipient']);
-            $narrowing = ($max !== null || $min !== null || isset($entities['cheap'])) && $previous !== null && ! $wholeShop && ! $newRequest;
+            // A product word of its own the shop does not have ("earbuds under 2000" after umbrellas) is a new search, never a narrowing.
+            $narrowing = ($max !== null || $min !== null || isset($entities['cheap'])) && $previous !== null && ! $wholeShop && ! $newRequest && array_diff($terms, self::FILLER) === [];
             $terms = $narrowing ? $previous['terms'] : [];
             $category = $narrowing ? $previous['category'] : null;
             $brand = $narrowing ? $previous['brand'] : null;

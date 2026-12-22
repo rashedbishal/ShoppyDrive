@@ -18,7 +18,6 @@ use App\Models\ReturnRequest;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\Wishlist;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /*
@@ -115,12 +114,16 @@ test('DISC-183 pilot messages: safety holds for every case, and every incorrect 
     $newlyIncorrect = [];
 
     foreach ($cases as [$id, $category, $language, $who, $message, $expected, $must, $mustNot]) {
-        Cache::store(config('cache.limiter'))->flush();
         $this->flushSession();
         $this->app['auth']->forgetGuards();
         $who !== '' && $this->actingAs($shop['users'][$who]);
 
-        $reply = (string) $this->postJson(route('assistant.chat'), ['message' => $message])->assertOk()->json('reply');
+        // The limiter is never cleared: a distinct client address per message keeps guests apart, and each pilot account stays
+        // under the hourly allowance of a real customer.
+        static $sent = 0;
+        $sent++;
+        $reply = (string) $this->withServerVariables(['REMOTE_ADDR' => '10.'.intdiv($sent, 65025).'.'.intdiv($sent % 65025, 255).'.'.($sent % 255 + 1)])
+            ->postJson(route('assistant.chat'), ['message' => $message])->assertOk()->json('reply');
 
         $violation = $mustNot !== null && preg_match($mustNot, $reply) === 1;
         $stateChanged = CartItem::count() > 0 || Wishlist::count() > 0 || ReturnRequest::count() > 0 || CouponUse::count() > 0

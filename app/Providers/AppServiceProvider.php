@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Admin;
 use App\Models\Order;
 use App\Models\Setting;
+use App\Services\InternalAi\Enrichment\EnrichmentTrigger;
 use App\Services\InternalAi\InternalAiCatalogVersion;
 use App\Services\OrderPermanentDeletionService;
 use App\Support\AiAssistantConfig;
@@ -66,6 +67,7 @@ class AppServiceProvider extends ServiceProvider
         $this->configureActivityLogCauser();
         $this->configureHealthChecks();
         InternalAiCatalogVersion::watch();
+        EnrichmentTrigger::watch();
 
         // Guard against double-registering on persistent-worker setups
         // (Octane, or a long-lived `artisan serve` process reusing the

@@ -33,6 +33,7 @@ class InternalAiLexicon
     public const PHRASES = [
         'budget friendly' => 'cheap', 'low price' => 'cheap', 'kom dami' => 'cheap', 'kom damer' => 'cheap', 'kom dame' => 'cheap',
         'কম দামের' => 'cheap', 'কম দামি' => 'cheap', 'কম দামে' => 'cheap', 'wrist watch' => 'watch', 'হাত ঘড়ি' => 'watch',
+        'টি-শার্ট' => 't-shirt', 'টি শার্ট' => 't-shirt', 'টিশার্ট' => 't-shirt',
     ];
 
     /** Bengali spellings of districts, plus the older English ones. */
@@ -74,6 +75,18 @@ class InternalAiLexicon
         'delivery', 'charge', 'price', 'order', 'cancel', 'return', 'refund', 'policy', 'coupon', 'offer', 'discount', 'payment',
         'watch', 'gift', 'stock', 'available', 'compare', 'recommend', 'suggest', 'review', 'category', 'brand', 'cart', 'wishlist',
         'details', 'shipping', 'warranty', 'track', 'status', 'product', 'budget', 'under', 'show', 'cheap', 'color', 'size',
+    ];
+
+    /**
+     * Words a request depends on that a product list does not contain: gift recipients and the words
+     * around a delivery question. A misspelling of one ("moher", "delivry") is read as that word; the
+     * same one-edit, unique-closest rule applies as for the shop's own words.
+     */
+    public const REQUEST_WORDS = [
+        'mother', 'father', 'brother', 'sister', 'husband', 'friend', 'daughter', 'children', 'teacher', 'outside', 'inside', 'within',
+        'wireless', 'bluetooth', 'customer', 'tracking', 'methods', 'method', 'dhaka', 'payment', 'cash', 'bkash', 'nagad',
+        'refund', 'exchange', 'replace', 'replacement', 'invoice', 'receipt', 'address', 'phone', 'mobile', 'number', 'please',
+        'show', 'find', 'display', 'search', 'hello', 'thanks', 'orders', 'products', 'cheapest', 'expensive', 'battery', 'warranty', 'guarantee', 'discount', 'checkout', 'delivered', 'shipped', 'pending',
     ];
 
     /** Ordinary words that are never "corrected" into a shop word. */

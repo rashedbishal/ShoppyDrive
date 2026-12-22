@@ -28,6 +28,7 @@ use App\Http\Controllers\Admin\FlashSaleController;
 use App\Http\Controllers\Admin\HeroSlideController;
 use App\Http\Controllers\Admin\HomepageController;
 use App\Http\Controllers\Admin\IncompleteOrderController;
+use App\Http\Controllers\Admin\InternalAiEnrichmentController;
 use App\Http\Controllers\Admin\InternalAiLanguageController;
 use App\Http\Controllers\Admin\LandingPageController as AdminLandingPageController;
 use App\Http\Controllers\Admin\MarketingSettingsController;
@@ -284,6 +285,11 @@ Route::middleware(['redirect-customer-from-admin', 'admin', 'admin.session', 'hi
     Route::post('settings/ai-assistant/language/preview', [InternalAiLanguageController::class, 'preview'])->name('settings.ai-assistant.language.preview')->middleware(AdminSections::middleware('ai_assistant', 'update'));
     Route::post('settings/ai-assistant/language/unknown/{id}/dismiss', [InternalAiLanguageController::class, 'dismiss'])->where('id', '[a-f0-9]{40}')->name('settings.ai-assistant.language.dismiss')->middleware(AdminSections::middleware('ai_assistant', 'update'));
     Route::post('settings/ai-assistant/language/clear-unknown', [InternalAiLanguageController::class, 'clearUnknown'])->name('settings.ai-assistant.language.clear-unknown')->middleware(AdminSections::middleware('ai_assistant', 'update'));
+    Route::get('settings/ai-assistant/vocabulary', [InternalAiEnrichmentController::class, 'index'])->name('settings.ai-assistant.vocabulary.index')->middleware(AdminSections::middleware('ai_assistant', 'view'));
+    Route::post('settings/ai-assistant/vocabulary/terms/{term}/{decision}', [InternalAiEnrichmentController::class, 'decide'])->whereNumber('term')->where('decision', 'approve|reject|activate|deactivate')->name('settings.ai-assistant.vocabulary.decide')->middleware(AdminSections::middleware('ai_assistant', 'update'));
+    Route::post('settings/ai-assistant/vocabulary/enrich', [InternalAiEnrichmentController::class, 'enrich'])->name('settings.ai-assistant.vocabulary.enrich')->middleware(AdminSections::middleware('ai_assistant', 'update'));
+    Route::post('settings/ai-assistant/vocabulary/hybrid', [InternalAiEnrichmentController::class, 'saveHybrid'])->name('settings.ai-assistant.vocabulary.hybrid')->middleware(AdminSections::middleware('ai_assistant', 'update'));
+    Route::post('settings/ai-assistant/vocabulary/learn', [InternalAiEnrichmentController::class, 'learn'])->name('settings.ai-assistant.vocabulary.learn')->middleware(AdminSections::middleware('ai_assistant', 'update'));
     Route::get('settings/display-order', [DisplayOrderSettingsController::class, 'index'])->name('settings.display-order.index')->middleware(AdminSections::middleware('display_order', 'view'));
     Route::post('settings/display-order', [DisplayOrderSettingsController::class, 'update'])->name('settings.display-order.update')->middleware(AdminSections::middleware('display_order', 'update'));
 

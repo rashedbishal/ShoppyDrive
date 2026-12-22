@@ -8,7 +8,6 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Services\InternalAi\InternalAiBanglish;
 use App\Services\InternalAi\InternalAiResponses;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -118,8 +117,11 @@ function evaluateCase(array $case): array
     $reply = '';
 
     foreach ((array) $turns as $turn) {
-        Cache::store(config('cache.limiter'))->flush();
-        $reply = test()->postJson(route('assistant.chat'), ['message' => $turn])->assertOk()->json('reply');
+        // The limiter stays on: every message comes from its own client address instead of the limiter being cleared.
+        static $sent = 0;
+        $sent++;
+        $reply = test()->withServerVariables(['REMOTE_ADDR' => '10.'.intdiv($sent, 65025).'.'.intdiv($sent % 65025, 255).'.'.($sent % 255 + 1)])
+            ->postJson(route('assistant.chat'), ['message' => $turn])->assertOk()->json('reply');
     }
 
     $kind = evaluationKind($reply);

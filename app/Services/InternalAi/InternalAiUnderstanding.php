@@ -40,6 +40,20 @@ class InternalAiUnderstanding
         private readonly InternalAiVocabularyLibrary $library,
     ) {}
 
+    /** @var list<string> Option values (colours, sizes) of the products the customer is looking at. */
+    private array $contextOptions = [];
+
+    /**
+     * Sets the option values of the products on screen for the next messages, so that a short typo
+     * such as "rd" can be read as "red" only when what was shown really comes in red.
+     *
+     * @param  list<string>  $options
+     */
+    public function useContextOptions(array $options): void
+    {
+        $this->contextOptions = array_values(array_unique($options));
+    }
+
     /**
      * @param  string  $text  A message from InternalAiLanguage::normalize().
      * @return array{text: string, corrected: array<string, string>}
@@ -50,6 +64,9 @@ class InternalAiUnderstanding
         $catalogue = $this->catalogueWords();
         $corrected = [];
 
+        // A budget word typed against its number ("under2000", "budget1500") is two words.
+        $text = preg_replace('/(?<![a-z0-9@._\-])((?:[a-z]{2,50})?(?:under|below|within|upto|over|above|around|budget|max|maximum|min|minimum))(\d{2,7})(?![a-z0-9@_\-])/u', '$1 $2', $text) ?? $text;
+
         foreach (InternalAiLexicon::PHRASES as $phrase => $canonical) {
             $text = $this->replacePhrase($text, $this->language->normalize($phrase), $canonical);
         }
@@ -59,6 +76,21 @@ class InternalAiUnderstanding
 
             if (! $this->known($from, $catalogue)) {
                 $text = $this->replacePhrase($text, $from, (string) $to);
+            }
+        }
+
+        // Wording discovered and approved by the vocabulary enrichment: global phrases, then phrases tied to a context word.
+        $enriched = $this->vocabulary->enriched();
+
+        foreach ($enriched['synonyms'] as $from => $to) {
+            if (! isset($vocabulary['synonyms'][$from]) && ! $this->known((string) $from, $catalogue)) {
+                $text = $this->replaceFoldedPhrase($text, (string) $from, (string) $to);
+            }
+        }
+
+        foreach ($enriched['contextual'] as $rule) {
+            if (! $this->known($rule['term'], $catalogue) && array_filter($rule['needs'], fn (string $need): bool => preg_match('/(?<![\p{L}\p{N}])'.preg_quote($need, '/').'(?![\p{L}\p{N}])/u', $text) === 1) !== []) {
+                $text = $this->replaceFoldedPhrase($text, $rule['term'], $rule['canonical']);
             }
         }
 
@@ -85,6 +117,39 @@ class InternalAiUnderstanding
                 // A word the catalogue uses, in the singular or the plural, keeps its own meaning.
                 if ($this->known($word, $catalogue)) {
                     return $word;
+                }
+
+                // A key held down ("traaack", "priiice"): three or more of a letter are two.
+                if (preg_match('/([a-z])\1{2,}/', $word) === 1) {
+                    $word = (string) preg_replace('/([a-z])\1{2,}/', '$1$1', $word);
+                    $single = (string) preg_replace('/([a-z])\1+/', '$1', $word);
+
+                    if ($this->known($single, $catalogue) || isset($synonyms[$single])) {
+                        $word = $single;
+                    }
+
+                    if ($this->known($word, $catalogue)) {
+                        $corrected[$match[0]] = $word;
+
+                        return $word;
+                    }
+                }
+
+                // Words run together ("trackmyorder", "deliverycharge"): split only into whole known words.
+                if (strlen($word) >= 7 && ! $this->known($word, $catalogue) && ! isset($synonyms[$word]) && ! InternalAiEnglishWords::has($word) && ($parts = $this->segment($word, $catalogue, $synonyms)) !== null) {
+                    $corrected[$word] = implode(' ', $parts);
+
+                    return implode(' ', $parts);
+                }
+
+                // A Bengali word with one letter or vowel sign dropped, added or wrong ("ছতা" for "ছাতা"): the one
+                // known word that is a single edit away, or nothing. Tried first: a known word beats a loose sound match
+                // with a catalogue word ("ঘড়র" is not "good").
+                if (! isset($synonyms[$word]) && preg_match('/^\p{Bengali}{3,}$/u', $word) === 1) {
+                    if (($near = InternalAiBengali::nearest($word, $this->bengaliVocabulary($synonyms))) !== null) {
+                        $corrected[$word] = $near;
+                        $word = $near;
+                    }
                 }
 
                 // A Bengali spelling of a word this shop's own products use ("স্পিকার"
@@ -153,8 +218,23 @@ class InternalAiUnderstanding
                     }
                 }
 
+                // "rd one" while a T-shirt that comes in Red is on screen: only the options of what was just shown.
+                if (($option = $this->correctOption($word)) !== null) {
+                    $corrected[$word] = $option;
+
+                    return $option;
+                }
+
                 $fixed = $this->correct($word, $catalogue)
                     ?? (in_array($word, InternalAiLexicon::REAL_WORDS, true) || in_array($word, InternalAiLexicon::SHOP_WORDS, true) ? null : InternalAiBengali::banglish($word));
+
+                // A word the shop's own products use stays that word, even if the library files the same
+                // spelling under a general category ("eatbuds" is "earbuds", not "electronic").
+                if ($fixed !== null && $this->known($fixed, $catalogue)) {
+                    $corrected[$word] = $fixed;
+
+                    return $fixed;
+                }
 
                 // A Banglish spelling becomes the listed spelling, then its meaning.
                 if ($fixed !== null && isset($synonyms[$fixed])) {
@@ -188,6 +268,12 @@ class InternalAiUnderstanding
         $library = $this->libraryIntent($understood);
 
         [$primary, $confidence, $source] = match (true) {
+            // "bitcoin price today": a market question is no topic of this shop, whatever "price" suggests.
+            in_array($strict, [null, 'availability', 'details'], true) && $this->detector->isMarketQuestion($text) => [null, 0.2, 'none'],
+            // "return polify" read literally is a return; once the typo is fixed it asks about the policy.
+            // A misspelling is never allowed to turn an information request into a change request.
+            $strict !== null && in_array($strict, self::ACTION_INTENTS, true) && $rewritten['corrected'] !== []
+                && $loose !== null && ! in_array($loose, [...self::ACTION_INTENTS, 'availability', 'details'], true) => [$loose, 0.8, 'loose'],
             $strict !== null && ! in_array($strict, ['availability', 'details'], true) => [$strict, 0.9, 'strict'],
             $approved !== null => [$approved, 0.8, 'approved'],
             // "show", "want" or "cheap" plus something to shop for.
@@ -214,7 +300,7 @@ class InternalAiUnderstanding
         }
 
         $entities = $this->entities($understood);
-        $signals = ['intent' => $primary, 'source' => $source, 'mode' => $mode, 'entities' => count($entities), 'corrections' => count($rewritten['corrected'])];
+        $signals = ['intent' => $primary, 'source' => $source, 'mode' => $mode, 'entities' => count($entities), 'corrections' => count(array_intersect_key($rewritten['corrected'], array_flip(InternalAiText::tokens($text)))), 'anchored' => $this->namesShopWordAsTyped($understood, $rewritten['corrected'])];
         $ambiguous = in_array($primary, [null, 'availability', 'details'], true) && $entities === [] ? $this->ambiguousTerm($text) : null;
 
         if ($ambiguous !== null) {
@@ -291,7 +377,7 @@ class InternalAiUnderstanding
         foreach (InternalAiLexicon::RECIPIENTS as $role => [$english, $banglish, $bengali]) {
             if (preg_match('/\b(?:for|to)\s+(?:my|our|a|an|the|his|her)?\s*(?:'.$english.')\b|\bmy\s+(?:'.$english.')\b/u', $text) === 1
                 || preg_match('/(?<![a-z])(?:amar|amader)?\s*(?:'.$banglish.')\s*(?:er|r|ke)?\s+(?:jonno|jonne)\b/u', $text) === 1
-                || preg_match('/(?:'.$bengali.')(?:র|কে|ের|য়ের)?\s*(?:জন্য|জন্যে)/u', $text) === 1) {
+                || preg_match('/(?:'.$bengali.')(?:র|কে|ের|য়ের|দের)?\s*(?:জন্য|জন্যে)/u', $text) === 1) {
                 return $role;
             }
         }
@@ -397,23 +483,50 @@ class InternalAiUnderstanding
      *
      * @param  array<string, true>  $catalogue
      */
+    /**
+     * The one option of the products on screen that a short mistyped word is a single edit from: "rd" for
+     * "red", "bule" for "blue". Real words, and a tie between two options, are left alone.
+     */
+    private function correctOption(string $word): ?string
+    {
+        $length = strlen($word);
+
+        if ($this->contextOptions === [] || $length < 2 || $length > 8 || preg_match('/^[a-z]+$/', $word) !== 1
+            || in_array($word, $this->contextOptions, true) || in_array($word, ['me', 'my', 'to', 'of', 'in', 'is', 'it', 'do', 'on', 'or', 'an', 'at', 'no', 'we', 'us', 'as', 'be', 'by', 'go', 'he', 'if', 'so', 'up', 'am', 'hi', 'ok', 'ki', 'ke', 'er', 'te', 'na'], true)
+            || in_array($word, InternalAiLexicon::SHOP_WORDS, true) || InternalAiEnglishWords::has($word)) {
+            return null;
+        }
+
+        $found = [];
+
+        foreach ($this->contextOptions as $option) {
+            if (strlen($option) >= 3 && $option[0] === $word[0] && abs(strlen($option) - $length) <= 1 && $this->distance($word, $option) === 1) {
+                $found[$option] = true;
+            }
+        }
+
+        return count($found) === 1 ? (string) array_key_first($found) : null;
+    }
+
     private function correct(string $word, array $catalogue, bool $catalogueOnly = false): ?string
     {
         $length = strlen($word);
 
-        if ($length < 4 || preg_match('/^[a-z]+$/', $word) !== 1 || in_array($word, InternalAiLexicon::REAL_WORDS, true)
+        if ($length < 3 || preg_match('/^[a-z]+$/', $word) !== 1 || in_array($word, InternalAiLexicon::REAL_WORDS, true)
             || in_array($word, InternalAiLexicon::SHOP_WORDS, true) || in_array(Str::singular($word), InternalAiLexicon::SHOP_WORDS, true)
-            || in_array($word, InternalAiIntentDetector::reservedWords(), true) || in_array($word, InternalAiCommand::verbs(), true)) {
+            || in_array($word, InternalAiIntentDetector::reservedWords(), true) || in_array($word, InternalAiCommand::verbs(), true)
+            || (! $catalogueOnly && InternalAiEnglishWords::has($word)) || ($catalogueOnly && InternalAiEnglishWords::has($word) && ! isset($catalogue[$word]))) {
             return null;
         }
 
         $allowed = $length >= 8 ? 2 : 1;
         $best = [];
 
-        foreach ($catalogueOnly ? array_keys($catalogue) : [...InternalAiLexicon::SHOP_WORDS, ...array_keys($catalogue)] as $candidate) {
+        foreach ($catalogueOnly ? array_keys($catalogue) : [...InternalAiLexicon::SHOP_WORDS, ...InternalAiLexicon::REQUEST_WORDS, ...$this->placeWords(), ...$this->specificationWords(), ...array_keys($catalogue)] as $candidate) {
             $candidate = (string) $candidate;
 
             if (strlen($candidate) < 4 || $candidate[0] !== $word[0] || abs(strlen($candidate) - $length) > $allowed
+                || ($length === 3 && strlen($candidate) !== 4)
                 || preg_match('/^[a-z]+$/', $candidate) !== 1) {
                 continue;
             }
@@ -432,7 +545,126 @@ class InternalAiUnderstanding
         ksort($best);
         $closest = array_keys(reset($best));
 
-        return count($closest) === 1 && Str::singular($word) !== $closest[0] ? (string) $closest[0] : null;
+        // "earbusd" is one edit from "earbuds" and from "earbud": the singular and plural are one word.
+        if (count($closest) > 1 && count(array_unique(array_map(fn (string $candidate): string => Str::singular($candidate), $closest))) === 1) {
+            usort($closest, fn (string $a, string $b): int => strlen($a) <=> strlen($b));
+        } elseif (count($closest) !== 1) {
+            return null;
+        }
+
+        return Str::singular($word) !== $closest[0] ? (string) $closest[0] : null;
+    }
+
+    /**
+     * The words of the specification names the shop's products carry ("Battery life", "Water resistance"),
+     * so that "batery lyfe" and "resistnce" are read as them. Names only, never the values.
+     *
+     * @return list<string>
+     */
+    private function specificationWords(): array
+    {
+        return Cache::remember('internal-ai:specification-words:'.InternalAiCatalogVersion::current(), 600, function (): array {
+            $words = [];
+
+            foreach (Product::query()->visible()->whereNotNull('specifications')->limit(3000)->pluck('specifications') as $specifications) {
+                foreach ((array) $specifications as $row) {
+                    foreach (InternalAiText::tokens($this->language->normalize((string) (is_array($row) ? ($row['key'] ?? '') : ''))) as $word) {
+                        if (preg_match('/^[a-z]{4,}$/', $word) === 1) {
+                            $words[$word] = true;
+                        }
+                    }
+                }
+            }
+
+            return array_keys($words);
+        });
+    }
+
+    /**
+     * @param  array<string, string>  $synonyms
+     * @return list<array{word: string, letters: list<string>, surface: string}> The Bengali words the vocabulary knows, prepared once per vocabulary.
+     */
+    private function bengaliVocabulary(array $synonyms): array
+    {
+        static $prepared = [];
+
+        $stamp = count($synonyms).':'.crc32(implode("\n", array_keys($synonyms)));
+
+        return $prepared[$stamp] ??= InternalAiBengali::prepare(array_values(array_filter(array_unique([...array_keys($synonyms), ...InternalAiBengali::TARGETS, ...$this->language->productWords()]), fn (string|int $word): bool => preg_match('/^\p{Bengali}{3,}$/u', (string) $word) === 1)));
+    }
+
+    /** @return list<string> One-word district names, lower case, five letters or more. */
+    private function placeWords(): array
+    {
+        static $places = null;
+
+        return $places ??= array_values(array_filter(array_map(
+            fn (string $name): string => $this->language->normalize($name),
+            [...BangladeshDistricts::ALL, ...array_values(InternalAiLexicon::DISTRICT_ALIASES)],
+        ), fn (string $name): bool => preg_match('/^[a-z]{5,}$/', $name) === 1));
+    }
+
+    /**
+     * The only way a run-together token is read: split into two to four whole words that the assistant
+     * already knows (shop, request and catalogue words). The split with the fewest words, then the longest
+     * first word wins; two equally good splits mean no split.
+     *
+     * @param  array<string, true>  $catalogue
+     * @param  array<string, string>  $synonyms  Unused: a vocabulary synonym is not a whole word to split on.
+     * @return list<string>|null
+     */
+    private function segment(string $token, array $catalogue, array $synonyms): ?array
+    {
+        if (preg_match('/^[a-z]{7,60}$/', $token) !== 1) {
+            return null;
+        }
+
+        static $small = ['me', 'my', 'to', 'of', 'in', 'is', 'it', 'do', 'on', 'or', 'an', 'at', 'no', 'we', 'us', 'i', 'a', 'for', 'the', 'you', 'and', 'can', 'how', 'what', 'all', 'buy', 'any', 'see', 'get', 'tell', 'want', 'need', 'have', 'show', 'give', 'find', 'about', 'with', 'red', 'blue', 'black', 'white', 'green', 'pay', 'much', 'many', 'are', 'was', 'does', 'did', 'got', 'one', 'two', 'its', 'has', 'not', 'dont', 'yes', 'ok', 'please', 'hello', 'under', 'over'];
+        $valid = fn (string $part): bool => in_array($part, $small, true)
+            || (strlen($part) >= 3 && ($this->known($part, $catalogue) || isset($catalogue[$part]) || in_array($part, InternalAiLexicon::SHOP_WORDS, true)
+                || in_array($part, InternalAiLexicon::REQUEST_WORDS, true) || in_array(Str::singular($part), InternalAiLexicon::SHOP_WORDS, true)
+                || in_array($part, $this->placeWords(), true) || in_array($part, $this->specificationWords(), true)));
+
+        // Fewest whole words first; for each end of the token, the best splits of what follows (memoised, at most three kept).
+        $length = strlen($token);
+        $memo = [$length => [[]]];
+        $splits = function (int $from) use (&$splits, &$memo, $token, $length, $valid): array {
+            if (isset($memo[$from])) {
+                return $memo[$from];
+            }
+
+            $options = [];
+
+            for ($end = $length; $end > $from; $end--) {
+                $part = substr($token, $from, $end - $from);
+
+                if (! $valid($part)) {
+                    continue;
+                }
+
+                foreach ($splits($end) as $rest) {
+                    $options[] = [$part, ...$rest];
+                }
+            }
+
+            usort($options, fn (array $a, array $b): int => [count($a), -strlen($a[0])] <=> [count($b), -strlen($b[0])]);
+
+            return $memo[$from] = array_slice($options, 0, 3);
+        };
+
+        // A split that ends in a one- or two-letter word is more likely a real word cut up than run-together words.
+        $options = array_values(array_filter($splits(0), fn (array $parts): bool => count($parts) >= 2 && count($parts) <= 8 && strlen($parts[count($parts) - 1]) >= 3));
+
+        if ($options === []) {
+            return null;
+        }
+
+        // Two equally good splits mean no split.
+        if (isset($options[1]) && count($options[1]) === count($options[0]) && strlen($options[1][0]) === strlen($options[0][0])) {
+            return null;
+        }
+
+        return $options[0];
     }
 
     /** Edit distance in which swapping two neighbouring letters counts once. */
@@ -485,12 +717,25 @@ class InternalAiUnderstanding
     {
         $sounds = null;
 
+        $folded = InternalAiText::foldBengali($text);
+
         foreach ($this->library->compiled()['phrases'] as $phrase => $canonical) {
-            if (! str_contains($text, $phrase)) {
+            $needle = InternalAiText::foldBengali((string) $phrase);
+
+            if (! str_contains($folded, $needle)) {
                 continue;
             }
 
             if (array_filter(InternalAiText::tokens($phrase), fn (string $token): bool => ! $this->known($token, $catalogue)) === []) {
+                continue;
+            }
+
+            // A phrase that would swap a word of this shop's own products for a general one ("backpack আছে" for
+            // "bag") is not applied: the product the customer named is what is looked for.
+            $named = array_filter(InternalAiText::tokens($phrase), fn (string $token): bool => strlen($token) >= 4 && $this->known($token, $catalogue)
+                && ! in_array($token, InternalAiLexicon::SHOP_WORDS, true));
+
+            if ($named !== [] && array_diff($named, InternalAiText::tokens((string) $canonical)) !== []) {
                 continue;
             }
 
@@ -500,7 +745,51 @@ class InternalAiUnderstanding
                 continue;
             }
 
-            $text = $this->replacePhrase($text, $phrase, $canonical);
+            // The same for a Bengali phrase with several words ("ব্লুটুথ স্পিকার"): when one of its words is how a
+            // customer spells a word of this shop's own products, the product word is looked for, not a general topic.
+            if (str_contains($phrase, ' ') && $this->spellsShopWord($phrase, $catalogue, $sounds)) {
+                continue;
+            }
+
+            $text = $this->replaceFoldedPhrase($text, $needle, (string) $canonical);
+            $folded = InternalAiText::foldBengali($text);
+        }
+
+        return $text;
+    }
+
+    /**
+     * Whether a Bengali word of the phrase spells a word that the shop's own products, categories or brands use.
+     *
+     * @param  array<string, true>  $catalogue
+     * @param  array<string, list<string>>|null  $sounds
+     */
+    private function spellsShopWord(string $phrase, array $catalogue, ?array &$sounds): bool
+    {
+        foreach (InternalAiText::tokens($phrase) as $token) {
+            if (preg_match('/\p{Bengali}/u', $token) !== 1) {
+                continue;
+            }
+
+            if ($this->catalogueEnglish($token, $catalogue, $sounds ??= InternalAiBengali::soundIndex(array_keys($catalogue)), ! $this->isBengaliWord($token)) !== null) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Replaces a phrase found in the folded text, at the same place in the text as typed. */
+    private function replaceFoldedPhrase(string $text, string $foldedPhrase, string $to): string
+    {
+        $pattern = '/(?<![\p{L}\p{M}\p{N}@._\-])'.preg_quote($foldedPhrase, '/').'(?![\p{L}\p{M}\p{N}@_\-])/u';
+
+        if (preg_match_all($pattern, InternalAiText::foldBengali($text), $found, PREG_OFFSET_CAPTURE) === 0) {
+            return $text;
+        }
+
+        foreach (array_reverse($found[0]) as [$match, $offset]) {
+            $text = substr_replace($text, $to, $offset, strlen($match));
         }
 
         return $text;
@@ -514,7 +803,7 @@ class InternalAiUnderstanding
     private function applyContexts(string $text, array $catalogue): string
     {
         foreach ($this->library->contexts() as $term => $rule) {
-            if ($this->known((string) $term, $catalogue) || ! InternalAiText::has($text, [$term])) {
+            if ($this->known((string) $term, $catalogue) || ! $this->mentionsTerm($text, (string) $term)) {
                 continue;
             }
 
@@ -543,6 +832,12 @@ class InternalAiUnderstanding
         return null;
     }
 
+    /** A context term may be one word ("light") or a phrase ("how long"). */
+    private function mentionsTerm(string $text, string $term): bool
+    {
+        return str_contains($term, ' ') ? InternalAiText::contains($text, $term) : InternalAiText::has($text, [$term]);
+    }
+
     /** The topic a message's wording points to, from the curated library. */
     private function libraryIntent(string $text): ?string
     {
@@ -552,15 +847,21 @@ class InternalAiUnderstanding
             return null;
         }
 
-        $tokens = InternalAiText::tokens($text);
+        $folded = [];
+
+        foreach ($intents as $phrase => $intent) {
+            $folded[InternalAiText::foldBengali((string) $phrase)] ??= $intent;
+        }
+
+        $tokens = InternalAiText::tokens(InternalAiText::foldBengali($text));
         $count = count($tokens);
 
         for ($length = min($count, 8); $length >= 1; $length--) {
             for ($start = 0; $start + $length <= $count; $start++) {
                 $phrase = implode(' ', array_slice($tokens, $start, $length));
 
-                if (isset($intents[$phrase])) {
-                    return $intents[$phrase];
+                if (isset($folded[$phrase])) {
+                    return $folded[$phrase];
                 }
             }
         }
@@ -582,7 +883,7 @@ class InternalAiUnderstanding
         $catalogue = $this->catalogueWords();
 
         foreach ($this->library->contexts() as $term => $rule) {
-            if (isset($rule['ask']) && ! isset($catalogue[$term]) && InternalAiText::has($text, [$term]) && $this->contextCase($text, $rule) === null) {
+            if (isset($rule['ask']) && ! isset($catalogue[$term]) && $this->mentionsTerm($text, (string) $term) && $this->contextCase($text, $rule) === null) {
                 return (string) $term;
             }
         }
@@ -593,6 +894,26 @@ class InternalAiUnderstanding
     private function replacePhrase(string $text, string $from, string $to): string
     {
         return preg_replace('/(?<![\p{L}\p{M}\p{N}@._\-])'.preg_quote($from, '/').'(?![\p{L}\p{M}\p{N}@_\-])/u', addcslashes($to, '\\$'), $text) ?? $text;
+    }
+
+    /**
+     * Whether the customer typed a word of the shop's own products, categories or brands correctly, so
+     * that the message is anchored to something real and not wholly guessed at.
+     *
+     * @param  array<string, string>  $corrected  What was changed: typed word => word used.
+     */
+    private function namesShopWordAsTyped(string $text, array $corrected): bool
+    {
+        $catalogue = $this->catalogueWords();
+        $guessed = array_flip($corrected);
+
+        foreach (InternalAiText::tokens($text) as $word) {
+            if (strlen($word) >= 3 && isset($catalogue[$word]) && ! isset($guessed[$word]) && ! in_array($word, InternalAiLexicon::SHOP_WORDS, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** @return array<string, true> Words of visible products, categories and brands, cached ten minutes. */

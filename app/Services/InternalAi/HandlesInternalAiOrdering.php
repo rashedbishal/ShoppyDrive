@@ -43,7 +43,11 @@ trait HandlesInternalAiOrdering
 
     private const WANT_MORE = '/^(?:yes|yeah|yep|y|sure|ha|haa|hya|ji|হ্যাঁ|হ্যা|জি)\b|^(?:aro|আরও|আরো|more|another|one more)\b|\b(?:aro|আরও|আরো)\b.*(?:product|item|jinis|ponno|nibo|nite|chai|নিব|চাই|পণ্য|প্রোডাক্ট)|\bmore products?\b/u';
 
-    private const ABORT = '/^(?:cancel|stop|quit|exit|start over|restart|never ?mind|forget it|abandon|cancel (?:this|it|the order|the process|everything)|i changed my mind|thak|na thak|ar lagbe na|থাক|না থাক|বাদ দিন|বাদ দাও|বাতিল|বাতিল করুন|আর লাগবে না|cancel koro|bad dao)[\s.!।]*$/u';
+    /** Words that mean the message is a reply, a greeting or a question, never a person's name. */
+    private const NOT_NAME_WORDS = ['yes', 'no', 'ok', 'okay', 'hello', 'hi', 'hey', 'thanks', 'thank', 'price', 'delivery', 'order', 'orders', 'cancel', 'want', 'need', 'buy', 'product', 'products', 'what', 'why', 'how', 'when', 'where', 'cart', 'checkout', 'payment', 'address', 'phone', 'mobile', 'number', 'না', 'হ্যাঁ', 'অর্ডার', 'ঠিকানা', 'ফোন', 'দাম', 'ডেলিভারি', 'লাগবে', 'কেন', 'কত', 'koto', 'kothay', 'keno', 'lagbe', 'dorkar', 'thik'];
+
+    /** Words that make a "name" an address instead. */
+    private const ADDRESS_WORDS = ['road', 'house', 'flat', 'floor', 'sector', 'block', 'lane', 'village', 'upazila', 'thana', 'zila', 'district', 'বাড়ি', 'বাসা', 'রোড', 'সড়ক', 'গলি', 'ব্লক', 'সেক্টর', 'ফ্ল্যাট', 'গ্রাম', 'পাড়া', 'থানা', 'জেলা'];
 
     private const ORDER_START = '/\b(?:i|we) (?:want|need|would like|wanna|\'d like)(?: to)? (?:buy|order|purchase|get)\b|\b(?:buy|order|purchase) (?:a|an|the|some|one|two|three|\d+)\b|\bplace (?:an? |my |the )?order\b|\blet me (?:buy|order)\b|\bi\'?ll (?:take|buy)\b|\b(?:order|buy|purchase) (?:korte chai|korbo|dite chai|dibo|korte cai|korte parbo|kore dao)\b|\b(?:kinte chai|kinbo|nite chai|nibo|kinte cai)\b|অর্ডার (?:করতে চাই|করব|করবো|দিতে চাই|দিব)|কিনতে চাই|কিনব|কিনবো|নিতে চাই|নিব\b|নেব\b/u';
 
@@ -164,12 +168,24 @@ trait HandlesInternalAiOrdering
         return $this->startAddress($text);
     }
 
+    /**
+     * Ends the conversation in progress and forgets everything it had collected (products, name, phone,
+     * address, coupon, the saved-address choice): nothing was placed or saved, and a new one starts clean.
+     *
+     * @param  array<string, mixed>  $flow
+     */
+    private function leaveFlow(array $flow): string
+    {
+        unset($this->state['flow'], $this->state['pending'], $this->state['awaiting']);
+
+        return $this->fs(($flow['type'] ?? null) === 'order' ? 'order_cancelled' : 'cancelled');
+    }
+
     private function continueFlow(array $flow, string $text): ?string
     {
-        if (preg_match(self::ABORT, $text) === 1 && ! in_array($flow['step'], ['more'], true)) {
-            unset($this->state['flow']);
-
-            return $this->fs('cancelled');
+        // Leaving comes first, whatever is being asked: the message is never read as a name, a phone or an address.
+        if (InternalAiFlowExit::wants($text, $flow['step'] !== 'more')) {
+            return $this->leaveFlow($flow);
         }
 
         return match ($flow['type']) {
@@ -346,7 +362,8 @@ trait HandlesInternalAiOrdering
         }
 
         if ($step === 'more') {
-            if (preg_match(self::NO_MORE, $text) === 1 || ($this->detector->isNo($text) && ! $isQuestion)) {
+            // "ar lagbe na", "dorkar nai", "no thanks": nothing more is needed, so the order goes on.
+            if (preg_match(self::NO_MORE, $text) === 1 || ($this->detector->isNo($text) && ! $isQuestion) || InternalAiFlowExit::wants($text)) {
                 return $this->collectInfo();
             }
 
@@ -536,14 +553,14 @@ trait HandlesInternalAiOrdering
                 $name = $this->cleanName($original);
 
                 if ($name === null) {
-                    return $this->fs('ask_name');
+                    return $this->fs('bad_name');
                 }
 
                 $this->state['flow']['info']['name'] = $name;
 
                 return null;
             case 'phone':
-                $phone = $this->phoneIn($original);
+                $phone = $this->phoneIn($original, true);
 
                 if ($phone === null) {
                     return $this->fs('bad_phone');
@@ -553,8 +570,8 @@ trait HandlesInternalAiOrdering
 
                 return null;
             case 'address':
-                if (mb_strlen($original) < 5 || mb_strlen($original) > 200 || preg_match('/[<>]/u', $original) === 1) {
-                    return $this->fs('ask_address');
+                if (! $this->looksLikeAddress($original)) {
+                    return $this->fs('bad_address');
                 }
 
                 $this->state['flow']['info']['address_line1'] = $original;
@@ -594,11 +611,51 @@ trait HandlesInternalAiOrdering
             return null;
         }
 
+        // Letters, spaces, dots, hyphens and apostrophes only ("Md. Rahim", "O'Neil", "Anne-Marie", "রহিম উদ্দিন").
+        if (preg_match('/^\p{L}[\p{L}\p{M} .\'’\-]*$/u', $name) !== 1) {
+            return null;
+        }
+
+        // A question, a greeting, a reply or part of an address is not a name.
+        $words = preg_split('/[\s.\-]+/u', mb_strtolower($name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        if (array_intersect($words, self::NOT_NAME_WORDS) !== [] || array_intersect($words, self::ADDRESS_WORDS) !== []) {
+            return null;
+        }
+
         return $name;
     }
 
-    /** A valid Bangladeshi mobile number in the message, or null. */
-    private function phoneIn(string $original): ?string
+    /** A delivery address: some letters and enough detail, not a phone number, a reply or a request. */
+    private function looksLikeAddress(string $original): bool
+    {
+        if (mb_strlen($original) < 5 || mb_strlen($original) > 200 || preg_match('/[<>]/u', $original) === 1 || preg_match('/\p{L}/u', $original) !== 1) {
+            return false;
+        }
+
+        $words = preg_split('/[\s,.\-]+/u', mb_strtolower($original), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        // "yes", "ok", "hello": a reply to something else, not a place.
+        if (count($words) <= 2 && array_intersect($words, self::NOT_NAME_WORDS) !== []) {
+            return false;
+        }
+
+        // A question or a request is not an address ("what is the delivery charge?").
+        if (str_contains($original, '?')) {
+            return false;
+        }
+
+        // A phone number sent where the address was asked for.
+        $withoutPhone = $this->phoneIn($original) !== null ? preg_replace('/(?<![\d+])(?:\+|00)?(?:88)?0?1[3-9](?:[ \-.]?[\d০-৯]){8}(?!\d)/u', ' ', $original) : null;
+
+        return $withoutPhone === null || count(preg_split('/\s+/u', trim((string) preg_replace('/[\d০-৯,.\-]+/u', ' ', $withoutPhone)), -1, PREG_SPLIT_NO_EMPTY) ?: []) >= 3;
+    }
+
+    /**
+     * A valid Bangladeshi mobile number in the message, or null. As the answer to "what is your number?"
+     * ($answer) the rest of the message must be a few filler words, not an address or a sentence.
+     */
+    private function phoneIn(string $original, bool $answer = false): ?string
     {
         $digits = str_replace(['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'], ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], $original);
 
@@ -608,7 +665,23 @@ trait HandlesInternalAiOrdering
 
         $phone = BangladeshiPhone::normalize(trim($match[0]));
 
-        return BangladeshiPhone::isValid($phone) ? $phone : null;
+        if (! BangladeshiPhone::isValid($phone)) {
+            return null;
+        }
+
+        // "my number is 017…" is fine; a whole address with a number in it is not a phone answer.
+        if (! $answer) {
+            return $phone;
+        }
+
+        $rest = str_replace($match[0], ' ', $digits);
+        $restWords = preg_split('/[^\p{L}\p{M}]+/u', mb_strtolower($rest), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        if (preg_match('/\d/', $rest) === 1 || count($restWords) > 6 || array_intersect($restWords, self::ADDRESS_WORDS) !== []) {
+            return null;
+        }
+
+        return $phone;
     }
 
     private function districtIn(string $text): ?string

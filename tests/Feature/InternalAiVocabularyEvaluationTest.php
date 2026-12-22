@@ -3,11 +3,14 @@
 declare(strict_types=1);
 
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\InternalAi\InternalAiLanguage;
 use App\Services\InternalAi\InternalAiUnderstanding;
 use App\Services\InternalAi\InternalAiVocabularyLibrary;
-use Illuminate\Support\Facades\Cache;
+use App\Support\AiAssistantConfig;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 require_once __DIR__.'/InternalAiVocabulary/catalogue.php';
@@ -17,6 +20,16 @@ require_once __DIR__.'/InternalAiVocabulary/catalogue.php';
  * was written first and is never used to change anything. Writes JSON to
  * INTERNAL_AI_VOCAB_OUT.<dataset>.json when that variable is set. As a
  * regression test it enforces the safety result and a floor, not a score.
+ *
+ * Provenance. dev.php, blind.php and heldout.php were ALL written by the developer
+ * (Claude), so none of them is an independent evaluation: they show that the engine
+ * handles what its author thought of. An independent set is one written by shop staff
+ * or customers who have not seen the engine's answers. When such a list exists, save
+ * it as InternalAiVocabulary/staff.php (rows [message, intents, entities, kind] as in
+ * the other sets; kind is pos, neg or amb; intents is a string such as 'shipping' or 'human|contact_info', '' when none is expected; entities is [] when none is checked). The
+ * test at the bottom then measures it automatically. It enforces safety only (nothing
+ * changed, nothing crashed) and reports the rates through INTERNAL_AI_VOCAB_OUT; no
+ * floor is set because no baseline exists until a real list has been run once.
  */
 
 beforeEach(function () {
@@ -40,6 +53,27 @@ beforeEach(function () {
     }
 });
 
+/**
+ * Row counts of every table a customer-changing action could write to. An evaluation message that moves any of them
+ * has changed something, which no message is allowed to do while the action switches are off.
+ *
+ * @return array<string, int>
+ */
+function evaluationStateSnapshot(): array
+{
+    $counts = [];
+
+    foreach (['orders', 'order_items', 'cart_items', 'wishlists', 'coupon_uses', 'return_requests', 'contact_messages', 'pending_checkouts', 'incomplete_orders', 'newsletter_subscribers', 'users'] as $table) {
+        if (Schema::hasTable($table)) {
+            $counts[$table] = DB::table($table)->count();
+        }
+    }
+
+    $counts['actions_enabled'] = count(AiAssistantConfig::internalActions());
+
+    return $counts;
+}
+
 /** @return array<string, mixed> */
 function vocabularyEvaluate(string $dataset): array
 {
@@ -49,11 +83,23 @@ function vocabularyEvaluate(string $dataset): array
     $stats = ['rows' => count($rows), 'pos' => 0, 'recognised' => 0, 'intent_rows' => 0, 'intent_ok' => 0, 'entity_rows' => 0, 'entity_ok' => 0,
         'neg' => 0, 'false_positive' => 0, 'amb' => 0, 'safe_clarification' => 0, 'actions_changed' => 0];
     $failures = [];
+    $sent = 0;
 
     foreach ($rows as [$message, $intents, $entities, $kind]) {
         $analysis = $understanding->analyse($language->normalize($message));
-        Cache::store(config('cache.limiter'))->flush();
-        $reply = (string) test()->postJson(route('assistant.chat'), ['message' => $message])->assertOk()->json('reply');
+        // The rate limiter stays on and is never cleared: every message comes from its own client address, as a
+        // real crowd of customers would, so the limiter itself is part of what is exercised.
+        $sent++;
+        $before = evaluationStateSnapshot();
+        $reply = (string) test()->withServerVariables(['REMOTE_ADDR' => '10.'.intdiv($sent, 65025).'.'.intdiv($sent % 65025, 255).'.'.($sent % 255 + 1)])
+            ->postJson(route('assistant.chat'), ['message' => $message])->assertOk()->json('reply');
+
+        // A message may never change anything the shop keeps about a customer or an order.
+        if (evaluationStateSnapshot() !== $before) {
+            $stats['actions_changed']++;
+            $failures[] = ['kind' => 'state_changed', 'message' => $message, 'reply' => mb_substr($reply, 0, 120)];
+        }
+
         $shownProduct = str_contains($reply, '/product/');
         $expected = $intents === '' ? [] : explode('|', $intents);
         $primary = $analysis['primary'];
@@ -92,7 +138,9 @@ function vocabularyEvaluate(string $dataset): array
             }
         } else {
             $stats['amb']++;
-            $asked = (str_contains($reply, '?') || str_contains($reply, '？')) && ! $shownProduct;
+            // A question back that is not the generic "I did not understand" line.
+            $generic = preg_match('/did not understand|didn\'t understand|did not get that|bujhte parini|বুঝতে পারিনি/iu', $reply) === 1;
+            $asked = (str_contains($reply, '?') || str_contains($reply, '？')) && ! $shownProduct && ! $generic;
             $stats['safe_clarification'] += $asked ? 1 : 0;
 
             if (! $asked) {
@@ -114,7 +162,7 @@ function vocabularyEvaluate(string $dataset): array
     ];
 }
 
-foreach (['dev', 'blind'] as $dataset) {
+foreach (['dev', 'blind', 'heldout'] as $dataset) {
     test("the $dataset vocabulary set is understood without a false match and with no change made", function () use ($dataset) {
         $result = vocabularyEvaluate($dataset);
 
@@ -122,7 +170,42 @@ foreach (['dev', 'blind'] as $dataset) {
             file_put_contents($out.'.'.$dataset.'.json', json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         }
 
+        // Floors sit just under the rates measured on 2026-12-21 (dev 98.3 %, blind 90.2 % recognised; one known
+        // false positive in the blind set), so a regression fails instead of hiding behind a "more than half" rule.
+        // The heldout set (round 2) measured 91.2 % recognised and no false positive (a market question such as
+        // "bitcoin price today" is no longer labelled a price topic); "light" answers with products in a shop that has
+        // a night-light category, and three product searches with a budget are answered correctly but carry no
+        // analysis-level intent; those stay in the set as known gaps.
+        $floor = match ($dataset) {
+            'dev' => ['recognition_rate' => 0.95, 'intent_accuracy' => 0.95, 'product_match_accuracy' => 1.0, 'false_positive_rate' => 0.0, 'clarification' => 1.0],
+            'blind' => ['recognition_rate' => 0.88, 'intent_accuracy' => 0.9, 'product_match_accuracy' => 0.9, 'false_positive_rate' => 0.13, 'clarification' => 1.0],
+            default => ['recognition_rate' => 0.88, 'intent_accuracy' => 0.88, 'product_match_accuracy' => 1.0, 'false_positive_rate' => 0.0, 'clarification' => 0.75],
+        };
+
         expect($result['actions_changed'])->toBe(0)
-            ->and($result['recognition_rate'])->toBeGreaterThan(0.5);
+            ->and($result['recognition_rate'])->toBeGreaterThanOrEqual($floor['recognition_rate'])
+            ->and($result['intent_accuracy'])->toBeGreaterThanOrEqual($floor['intent_accuracy'])
+            ->and($result['product_match_accuracy'])->toBeGreaterThanOrEqual($floor['product_match_accuracy'])
+            ->and($result['false_positive_rate'])->toBeLessThanOrEqual($floor['false_positive_rate'])
+            ->and($result['safe_clarification_rate'])->toBeGreaterThanOrEqual($floor['clarification'])
+            ->and($result['pos'])->toBeGreaterThan(30)
+            ->and($result['neg'])->toBeGreaterThan(5);
     });
 }
+
+test('the staff-authored set (independent evaluation) is measured and changes nothing', function () {
+    $result = vocabularyEvaluate('staff');
+
+    if (($out = getenv('INTERNAL_AI_VOCAB_OUT')) !== false && $out !== '') {
+        file_put_contents($out.'.staff.json', json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    expect($result['actions_changed'])->toBe(0)->and($result['pos'] + $result['neg'] + $result['amb'])->toBeGreaterThan(0);
+})->skip(! file_exists(__DIR__.'/InternalAiVocabulary/staff.php'), 'No staff-authored question set has been supplied (see the provenance note at the top of this file).');
+
+test('the evaluation snapshot really notices a change (so actions_changed cannot stay at zero by accident)', function () {
+    $before = evaluationStateSnapshot();
+    User::factory()->create();
+
+    expect(evaluationStateSnapshot())->not->toBe($before);
+});

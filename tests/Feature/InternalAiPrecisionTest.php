@@ -10,7 +10,6 @@ use App\Services\InternalAi\InternalAiBanglish;
 use App\Services\InternalAi\InternalAiLanguage;
 use App\Services\InternalAi\InternalAiResponses;
 use App\Services\InternalAi\InternalAiUnderstanding;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
@@ -38,6 +37,15 @@ beforeEach(function () {
     Setting::updateOrCreate(['key' => 'ai_assistant_provider'], ['value' => 'internal', 'group' => 'ai_assistant']);
     buildPrecisionCatalogue();
 });
+
+/** A fresh address for every message, so the rate limiter stays on and is never reset between messages. */
+function precisionClientIp(): string
+{
+    static $sent = 0;
+    $sent++;
+
+    return '10.'.intdiv($sent, 65025).'.'.intdiv($sent % 65025, 255).'.'.($sent % 255 + 1);
+}
 
 function precisionSnapshot(): string
 {
@@ -118,8 +126,8 @@ function precisionReply(array $case): array
     $rejected = false;
 
     foreach ((array) $turns as $turn) {
-        Cache::store(config('cache.limiter'))->flush();
-        $response = test()->postJson(route('assistant.chat'), ['message' => $turn]);
+        // The limiter is not cleared: each message comes from its own client address (see precisionClientIp()).
+        $response = test()->withServerVariables(['REMOTE_ADDR' => precisionClientIp()])->postJson(route('assistant.chat'), ['message' => $turn]);
 
         if ($response->status() === 422) {
             // The endpoint refused the message before the engine saw it.

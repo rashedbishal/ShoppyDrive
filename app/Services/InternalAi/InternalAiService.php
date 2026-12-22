@@ -12,6 +12,10 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Services\InternalAi\Hybrid\GroqInterpreter;
+use App\Services\InternalAi\Hybrid\HybridLearning;
+use App\Services\InternalAi\Hybrid\HybridStats;
+use App\Support\InternalAiHybridConfig;
 use App\Services\AiAssistantTools;
 use App\Services\ReturnRequestService;
 use App\Support\AiAssistantConfig;
@@ -92,6 +96,9 @@ class InternalAiService
         private readonly InternalAiUnknownLog $unknown,
         private readonly InternalAiProductFacts $facts,
         private readonly InternalAiBusinessInfo $business,
+        private readonly HybridLearning $hybrid,
+        private readonly GroqInterpreter $groqInterpreter,
+        private readonly HybridStats $hybridStats,
     ) {}
 
     /**
@@ -108,7 +115,10 @@ class InternalAiService
         // Another account (or logging out) starts from nothing.
         $this->state = is_array($stored) && ($stored['owner'] ?? null) === $user?->id ? $stored : ['owner' => $user?->id];
 
-        $text = $this->language->normalize($message);
+        // Invisible characters some Bangla keyboards insert (zero-width joiner / non-joiner / space, word joiner, byte-order
+        // mark) are dropped for MATCHING only: "ডেলি\u{200C}ভারি" is "ডেলিভারি". $message itself is not changed.
+        $text = $this->language->normalize(preg_replace('/[\x{200B}-\x{200D}\x{2060}\x{FEFF}]/u', '', $message) ?? $message);
+        $this->understanding->useContextOptions($this->optionsOnScreen());
         $this->original = mb_substr(trim($message), 0, 400);
         $this->session = $session;
         $this->flowHandled = false;
@@ -120,13 +130,24 @@ class InternalAiService
         $this->account = $this->accountFor($user, $session);
 
         try {
-            $reply = $this->reply($text);
+            $reply = $this->replyWithHybrid($text);
         } catch (\Throwable $e) {
             report($e);
             $reply = $this->say('error');
         }
 
         $reply .= $this->flowReminder();
+
+        // Two misses in a row: the assistant cannot help with this, so it points to the team. It only offers the
+        // contact links; nothing is sent and nothing is stored without the customer writing to the team themselves.
+        $missed = str_starts_with($reply, $this->say('not_understood'));
+        $this->state['misses'] = $missed ? ($this->state['misses'] ?? 0) + 1 : 0;
+
+        // Offered once per run of misses: a customer who keeps rephrasing is not shown the same links under every reply.
+        // A useful answer (misses back to 0) re-arms it.
+        if ($missed && $this->state['misses'] === 2) {
+            $reply .= "\n\n".$this->contact('handoff_offer');
+        }
 
         foreach (['greeting', 'thanks', 'not_understood', 'found_more'] as $key) {
             if (str_starts_with($reply, $this->say($key))) {
@@ -137,6 +158,62 @@ class InternalAiService
         $session->put(self::SESSION_KEY, $this->state);
 
         return ['reply' => mb_substr($reply, 0, self::MAX_REPLY_CHARACTERS), 'cart' => $this->cart];
+    }
+
+    /**
+     * Local first. A learned pattern is tried before anything else; Groq is asked only when the engine still did not
+     * understand, no conversation is in progress, the switch is on and the budget allows. Groq's answer only supplies
+     * plain wording that this same engine then answers from the real catalogue.
+     */
+    private function replyWithHybrid(string $text): string
+    {
+        $this->hybridStats->add('messages');
+        $this->unknown->forgetReason();
+        $inFlow = isset($this->state['flow']) || isset($this->state['pending']) || isset($this->state['awaiting']);
+        // Not understood: the plain "I didn't understand" reply, or any answer the engine itself flagged as a guess.
+        // "I could not find X, here are other products" is the engine admitting it did not understand a word.
+        $unmatched = array_map(fn (string $key): string => '/^'.str_replace(preg_quote('§', '/'), '.+?', preg_quote($this->say($key, ['words' => '§']), '/')).'/us', ['no_match_picks', 'unavailable_product']);
+        $missed = fn (string $reply): bool => str_starts_with($reply, $this->say('not_understood')) || array_filter($unmatched, fn (string $pattern): bool => preg_match($pattern, $reply) === 1) !== []
+            || in_array($this->unknown->lastReason(), ['not_understood', 'low_confidence', 'product_not_found'], true);
+
+        // The engine's own understanding (built-in vocabulary, approved terms, catalogue) always answers first.
+        $reply = $this->reply($text);
+
+        if (! $missed($reply)) {
+            $this->hybridStats->add('local_answers');
+
+            return $reply;
+        }
+
+        if (! $inFlow) {
+            $category = $this->understanding->entities($this->understanding->rewrite($text)['text'])['category'] ?? null;
+            $reused = $this->hybrid->reuse($text, is_string($category) ? $category : null);
+
+            $this->unknown->forgetReason();
+
+            if ($reused !== null && ! $missed($understood = $this->reply($reused['text']))) {
+                $this->hybrid->reused($reused['term_id']);
+                $this->hybridStats->add('local_answers');
+
+                return $understood;
+            }
+        }
+
+        if ($inFlow || ! InternalAiHybridConfig::enabled() || ($answer = $this->groqInterpreter->interpret($text, (string) $this->session?->getId())) === null) {
+            return $reply;
+        }
+
+        $rewrite = $this->hybrid->rewriteFor($answer);
+
+        $this->unknown->forgetReason();
+
+        if ($rewrite === null || $missed($understood = $this->reply($rewrite))) {
+            return $reply;
+        }
+
+        $this->hybrid->learn($text, $answer, $rewrite, $this->lang);
+
+        return $understood;
     }
 
     /**
@@ -232,15 +309,70 @@ class InternalAiService
         // Anything that reads as a change goes to the action handlers with
         // the customer's exact words; several requests are looked at first.
         // Something that happened, will happen later or depends on a condition is not a request.
+        // "My parcel did not come" is a complaint about an order, not a request that was refused: it asks for the order number.
+        // A negation alone is not enough ("do not track my order", "never mind the order status", "order status lagbe na" are
+        // refusals): the message must also say that something failed to arrive, be received or happen.
+        if ($intent === 'order_status'
+            && preg_match('/\b(?:not|never|haven\'t|hasn\'t|didn\'t|did not|has not|have not|nai|ni|nei|na)\b|নাই|নেই|নি\b|না\b/u', $text) === 1) {
+            if (preg_match('/\b(?:come|came|coming|arrive|arrived|arriving|reach|reached|receive|received|delivered|ashe|asche|aschhe|ase|asey|pai|paini|pelam|hoy|hoyni)\b|আসে|আসেনি|পাই|পাইনি|পেলাম|হয়|হয়নি/u', $text) === 1) {
+                return $prefix.$this->handle('order_status', $text);
+            }
+
+            if ($this->understanding->analyse($text)['mode'] === 'refusal' || preg_match('/\bnever ?mind\b|\bforget (?:it|about)\b|\bno need\b|থাক|\bthak\b/u', $text) === 1) {
+                return $prefix.$this->say('okay_no');
+            }
+        }
+
         if (($note = $this->notARequest($text, $intent)) !== null) {
             return $prefix.$note;
         }
 
-        if (in_array($intent, InternalAiUnderstanding::ACTION_INTENTS, true)) {
+        // A misspelling never turns an information request into a change request: "return polify" is the
+        // return policy, so only the exact wording of a change reaches the action handlers.
+        if (in_array($intent, InternalAiUnderstanding::ACTION_INTENTS, true) && ! $this->misspeltInformationRequest($text)) {
             return $prefix.($this->severalRequests($text) ?? $this->handle($intent, $text));
         }
 
         return $prefix.$this->answerFreely($text);
+    }
+
+    /**
+     * The colours and sizes the products just shown come in, which a short mistyped option can be read as.
+     *
+     * @return list<string>
+     */
+    private function optionsOnScreen(): array
+    {
+        $ids = array_values(array_unique(array_filter([...(array) ($this->state['products'] ?? []), $this->state['focus'] ?? null])));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $options = [];
+
+        foreach ($this->catalog->visibleMany(array_slice($ids, 0, 8)) as $product) {
+            foreach ($product->variants as $variant) {
+                foreach ((array) $variant->attributes as $value) {
+                    $value = mb_strtolower(trim((string) $value));
+
+                    if (preg_match('/^[a-z]{2,8}$/', $value) === 1) {
+                        $options[] = $value;
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($options));
+    }
+
+    /** Whether corrected spelling shows that a message which read as a change is really a question about information. */
+    private function misspeltInformationRequest(string $text): bool
+    {
+        $analysis = $this->understanding->analyse($text);
+
+        return $analysis['corrected'] !== [] && $analysis['primary'] !== null
+            && ! in_array($analysis['primary'], [...InternalAiUnderstanding::ACTION_INTENTS, 'availability', 'details'], true);
     }
 
     /**
@@ -323,6 +455,7 @@ class InternalAiService
             'claim_bonus' => $this->claimBonus($text),
             'return_policy' => $this->policy(preg_match('/refund|রিফান্ড|টাকা ফেরত/u', $text) === 1 ? 'refund' : 'returns', $text),
             'privacy', 'terms', 'faq' => $this->policy($intent, $text),
+            'password_help' => $this->say('password_help', ['url' => route('password.request')]),
             'return_request' => preg_match('/who pays|who bears|return (?:shipping|delivery|cost|charge|fee)|(?:shipping|delivery|cost|charge|fee) (?:for|of) (?:the )?return|is (?:the )?return free/u', $text) === 1 ? $this->policy('returns', $text) : (preg_match('/how many days|how long|how much time|kotodin|koto din|কত ?দিন|কয় ?দিন|koydin|within how/u', $text) === 1 && $this->detector->isQuestion($text) ? $this->policy('returns', $text) : $this->requestReturn($text)),
             'cancel_order' => $this->requestCancel($text),
             'coupon' => $this->coupon($text),
@@ -341,7 +474,7 @@ class InternalAiService
             'related' => $this->related($text),
             'recommend' => $this->recommend($text),
             'categories' => $this->categoryProducts($text) ?? $this->categories(),
-            'brands' => $this->brandProducts($text) ?? $this->brands(),
+            'brands' => $this->brandOfNamedProduct($text) ?? $this->brandProducts($text) ?? $this->brands(),
             'new_arrivals', 'best_sellers', 'featured' => $this->section($intent),
             'blog' => $this->blog($text),
             'details' => $this->details($text),
@@ -806,6 +939,22 @@ class InternalAiService
         $result = $this->tools->listProductsInCategory($category->name, null);
 
         return $result['found'] ? $this->say('found')."\n".$this->listToolProducts($result['products']) : $this->say('none');
+    }
+
+    /** "Which company makes Nova Earbuds": the brand of the product the message names, never the brand list. */
+    private function brandOfNamedProduct(string $text): ?string
+    {
+        $hit = $this->catalog->search($text, $this->catalog->terms($text))->first();
+
+        if ($hit === null || ! ($hit['exact'] || $hit['matched'] >= 2)) {
+            return null;
+        }
+
+        $product = $hit['product'];
+        $product->loadMissing('brand');
+        $brand = $product->brand?->name;
+
+        return $this->say($brand !== null ? 'brand_of' : 'brand_none', ['product' => $product->name, 'brand' => (string) $brand]);
     }
 
     private function brandProducts(string $text): ?string
