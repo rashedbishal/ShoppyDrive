@@ -211,8 +211,7 @@ export default function AiAssistantSettings({
                                         policy questions in English and Bengali,
                                         and understands much less free-form
                                         wording than Groq. It only answers
-                                        questions unless you tick actions
-                                        below.
+                                        questions unless you tick actions below.
                                     </p>
                                     <Link
                                         href="/admin/settings/ai-assistant/language"
@@ -335,7 +334,8 @@ export default function AiAssistantSettings({
                                                         ) =>
                                                             toggleAction(
                                                                 key,
-                                                                checked === true,
+                                                                checked ===
+                                                                    true,
                                                             )
                                                         }
                                                         className="mt-0.5"
